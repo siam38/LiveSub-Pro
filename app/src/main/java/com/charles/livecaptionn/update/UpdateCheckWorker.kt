@@ -19,13 +19,11 @@ class UpdateCheckWorker(
 
     override suspend fun doWork(): Result {
         if (!BuildConfig.GITHUB_SELF_UPDATE_ENABLED) return Result.success()
-        val checker = UpdateChecker()
+        val container = (applicationContext as? LiveCaptionApp)?.container
+        val checker = container?.updateChecker ?: UpdateChecker()
         val info = checker.check() ?: return Result.success()
-        val ui = (applicationContext as? LiveCaptionApp)?.container?.uiLocalization
-        UpdateNotifier(
-            applicationContext,
-            uiStringsProvider = { ui?.latestStrings() ?: com.charles.livecaptionn.ui.l10n.UiStrings.EMPTY }
-        ).notifyIfNew(info)
+        val notifier = container?.updateNotifier ?: UpdateNotifier(applicationContext)
+        notifier.notifyIfNew(info)
         return Result.success()
     }
 

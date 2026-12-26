@@ -234,6 +234,7 @@ object UiStringCatalog {
         // Overlay window
         "Pause captioning",
         "Minimize overlay",
+        "Maximize overlay",
         "Close overlay",
         "Resume captioning",
 
@@ -245,11 +246,11 @@ object UiStringCatalog {
         "Shows when live captioning is active.",
 
         // Update notifier
-        "LiveCaptionN update available",
+        "LiveSub Pro update available",
         "%s is ready to install",
         "Download",
         "App updates",
-        "Notifies you when a new version of LiveCaptionN is available on GitHub",
+        "Notifies you when a new version of LiveSub Pro is available on GitHub",
 
         // Interface language feature
         "Interface language",
@@ -272,6 +273,7 @@ object UiStringCatalog {
         "Live captions & translation on your device",
         "Choose your interface language",
         "You can change this later in Settings.",
+        "Download later",
         "Get started"
     ).distinct()
 

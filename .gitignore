@@ -13,16 +13,11 @@
 *.aab
 *.jks
 *.keystore
-# Fixed app signing key — committed on purpose so CI builds share one cert
-!/keystore/livesub.keystore
 overlay_state.png
 *.png.tmp
 
-# Vosk model blobs — downloaded locally, not committed
-/app/src/main/assets/models/
-
-# Google Services JSON — generated from CI secret GOOGLE_SERVICES_JSON_B64
-/app/google-services.json
+# Sherpa-ONNX AAR — fetched on demand / by CI (not committed)
+/app/libs/*.aar
 
 # local tooling artifacts
 /.playwright-mcp/

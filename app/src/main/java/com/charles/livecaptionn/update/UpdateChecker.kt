@@ -2,6 +2,7 @@ package com.charles.livecaptionn.update
 
 import android.util.Log
 import com.charles.livecaptionn.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,17 +14,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Polls the GitHub Releases API for a new version of the app and exposes the
+ * Polls the GitHub Releases API for a new version of LiveSub Pro and exposes the
  * result as a [StateFlow]. Thread-safe: [check] can be called from any scope.
- *
- * Update detection:
- *   - Parses `tag_name` from `/releases/latest`.
- *   - Expects the CI tag format `v1.0.<buildNumber>` set by `.github/workflows/build.yml`.
- *   - If `<buildNumber>` > [BuildConfig.VERSION_CODE], an [UpdateInfo] is emitted.
- *
- * Tags that don't match the format are ignored, so manually tagged semver
- * releases won't accidentally trigger false positives. Dev builds (versionCode = 1)
- * will see any `v1.0.N` tag where N > 1.
  */
 class UpdateChecker {
 
@@ -35,10 +27,6 @@ class UpdateChecker {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    /**
-     * Fetches /releases/latest. Returns the [UpdateInfo] when a newer build is
-     * found (and pushes it into [available]), or null otherwise.
-     */
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         if (!BuildConfig.GITHUB_SELF_UPDATE_ENABLED) return@withContext null
         val url = "https://api.github.com/repos/${BuildConfig.UPDATE_REPO_OWNER}/" +
@@ -46,7 +34,7 @@ class UpdateChecker {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "LiveCaptionN-Android/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "LiveSubPro-Android/${BuildConfig.VERSION_NAME}")
             .build()
 
         try {
@@ -57,20 +45,16 @@ class UpdateChecker {
                 }
                 val body = response.body?.string().orEmpty()
                 val parsed = parseRelease(body) ?: return@withContext null
-                // buildNumber is semver-encoded (v1.0.18 -> 1000018), so the
-                // local version must be encoded the same way before comparing.
-                // Comparing against the raw VERSION_CODE (18) made every
-                // release look newer forever, even the one already installed.
-                val localEncoded = parseBuildNumber("v" + BuildConfig.VERSION_NAME)
-                if (localEncoded == null || parsed.buildNumber > localEncoded) {
+                if (isNewerVersion(remoteTag = parsed.tagName, localVersionName = BuildConfig.VERSION_NAME)) {
                     mutable.value = parsed
                     parsed
                 } else {
-                    // Keep prior value cleared so dismissed banners stay dismissed.
                     mutable.value = null
                     null
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Update check failed", t)
             null
@@ -87,8 +71,7 @@ class UpdateChecker {
             val obj = JSONObject(json)
             val tag = obj.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
             val buildNumber = parseBuildNumber(tag) ?: return null
-            val name = obj.optString("name").ifBlank { "LiveCaptionN $tag" }
-            // org.json returns the literal string "null" for a JSON null body.
+            val name = obj.optString("name").ifBlank { "LiveSub Pro $tag" }
             val notes = obj.optString("body").trim()
                 .takeUnless { it.equals("null", ignoreCase = true) } ?: ""
             val htmlUrl = obj.optString("html_url")
@@ -101,7 +84,6 @@ class UpdateChecker {
                     val assetName = asset.optString("name")
                     val download = asset.optString("browser_download_url")
                     if (download.isBlank() || !assetName.endsWith(".apk", ignoreCase = true)) continue
-                    // Prefer the signed release APK; fall back to debug/unsigned otherwise.
                     if (assetName.contains("release", ignoreCase = true)) return@let download
                     if (best == null) best = download
                 }
@@ -122,26 +104,45 @@ class UpdateChecker {
         }
     }
 
+    internal data class SemVer(
+        val major: Int,
+        val minor: Int,
+        val patch: Int,
+        val isPrerelease: Boolean = false
+    ) : Comparable<SemVer> {
+        override fun compareTo(other: SemVer): Int {
+            if (major != other.major) return major.compareTo(other.major)
+            if (minor != other.minor) return minor.compareTo(other.minor)
+            if (patch != other.patch) return patch.compareTo(other.patch)
+            // Stable release (isPrerelease = false) ranks higher than prerelease of same version.
+            return other.isPrerelease.compareTo(isPrerelease)
+        }
+    }
+
     companion object {
         private const val TAG = "UpdateChecker"
 
-        /**
-         * Extracts a comparable build number from a semver tag.
-         *
-         * Accepts `v1.0.42`, `1.2.3`, `v2.0.0-beta`, etc. — anything matching
-         * `v?X.Y.Z(...)`. Returns (major * 1_000_000 + minor * 1_000 + patch)
-         * so comparisons work naturally with [BuildConfig.VERSION_CODE].
-         *
-         * Returns null for non-semver tags (e.g. `v1`, `v1.0`, `latest`).
-         */
-        internal fun parseBuildNumber(tag: String): Int? {
+        internal fun parseSemVer(tag: String): SemVer? {
             val match = TAG_REGEX.matchEntire(tag.trim()) ?: return null
             val major = match.groupValues[1].toIntOrNull() ?: return null
             val minor = match.groupValues[2].toIntOrNull() ?: return null
             val patch = match.groupValues[3].toIntOrNull() ?: return null
-            return major * 1_000_000 + minor * 1_000 + patch
+            val suffix = match.groupValues[4]
+            val isPrerelease = suffix.startsWith("-")
+            return SemVer(major, minor, patch, isPrerelease)
         }
 
-        private val TAG_REGEX = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:[.\-].*)?""")
+        internal fun isNewerVersion(remoteTag: String, localVersionName: String): Boolean {
+            val remote = parseSemVer(remoteTag) ?: return false
+            val local = parseSemVer(localVersionName) ?: return false
+            return remote > local
+        }
+
+        internal fun parseBuildNumber(tag: String): Int? {
+            val v = parseSemVer(tag) ?: return null
+            return v.major * 1_000_000 + v.minor * 1_000 + v.patch
+        }
+
+        private val TAG_REGEX = Regex("""v?(\d+)\.(\d+)\.(\d+)([.\-].*)?""")
     }
 }

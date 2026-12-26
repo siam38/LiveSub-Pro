@@ -5,11 +5,11 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +17,7 @@ import com.charles.livecaptionn.BuildConfig
 import com.charles.livecaptionn.compatibility.CompatibilityTier
 import com.charles.livecaptionn.compatibility.DeviceCompatibilityChecker
 import com.charles.livecaptionn.compatibility.DeviceSpecs
+import com.charles.livecaptionn.data.CaptionProfile
 import com.charles.livecaptionn.di.AppContainer
 import com.charles.livecaptionn.settings.AudioSource
 import com.charles.livecaptionn.settings.SttBackend
@@ -24,13 +25,15 @@ import com.charles.livecaptionn.settings.TranslationBackend
 import com.charles.livecaptionn.speech.RecognitionStatus
 import com.charles.livecaptionn.speech.SherpaModel
 import com.charles.livecaptionn.speech.SherpaModelCatalog
-import com.charles.livecaptionn.data.CaptionProfile
 import com.charles.livecaptionn.update.UpdateInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel(
     private val container: AppContainer,
@@ -42,18 +45,34 @@ class MainViewModel(
     )
     val state: StateFlow<MainUiState> = mutableState.asStateFlow()
 
+    private var lastInspectedSimTier: String? = "__uninitialized__"
+    private var cachedDeviceSpecs: DeviceSpecs? = null
+
     init {
         viewModelScope.launch {
             container.settingsRepository.settingsFlow.collectLatest { settings ->
-                val simulatedTier = settings.simulatedCompatibilityTier?.let { name ->
-                    try { CompatibilityTier.valueOf(name) } catch (_: Throwable) { null }
+                val specs = if (cachedDeviceSpecs != null && lastInspectedSimTier == settings.simulatedCompatibilityTier) {
+                    cachedDeviceSpecs!!
+                } else {
+                    val simulatedTier = settings.simulatedCompatibilityTier?.let { name ->
+                        runCatching { CompatibilityTier.valueOf(name) }.getOrNull()
+                    }
+                    withContext(Dispatchers.IO) {
+                        DeviceCompatibilityChecker.inspect(getApplication(), simulatedTier)
+                    }.also {
+                        cachedDeviceSpecs = it
+                        lastInspectedSimTier = settings.simulatedCompatibilityTier
+                    }
                 }
-                val specs = DeviceCompatibilityChecker.inspect(getApplication(), simulatedTier)
+
                 var shouldShowUnsupported = mutableState.value.showUnsupportedModal
 
                 if (specs.tier == CompatibilityTier.UNSUPPORTED && !settings.compatibilityOverride) {
                     if (settings.sttBackend == SttBackend.LOCAL_SHERPA || settings.translationBackend == TranslationBackend.ML_KIT) {
-                        shouldShowUnsupported = true
+                        // Avoid stacking UnsupportedDeviceDialog on top of the first-run CompatibilityGateDialog.
+                        if (settings.compatibilityGateDone) {
+                            shouldShowUnsupported = true
+                        }
                         viewModelScope.launch {
                             container.settingsRepository.update { curr ->
                                 curr.copy(
@@ -65,66 +84,73 @@ class MainViewModel(
                     }
                 }
 
-                mutableState.value = mutableState.value.copy(
-                    settings = settings,
-                    uiLanguageCode = settings.uiLanguageCode,
-                    onboardingComplete = settings.onboardingComplete,
-                    micPermissionGranted = hasMicPermission(),
-                    overlayPermissionGranted = hasOverlayPermission(),
-                    deviceSpecs = specs,
-                    showUnsupportedModal = shouldShowUnsupported
-                )
+                mutableState.update { curr ->
+                    curr.copy(
+                        settings = settings,
+                        uiLanguageCode = settings.uiLanguageCode,
+                        onboardingComplete = settings.onboardingComplete,
+                        micPermissionGranted = hasMicPermission(),
+                        overlayPermissionGranted = hasOverlayPermission(),
+                        deviceSpecs = specs,
+                        showUnsupportedModal = shouldShowUnsupported
+                    )
+                }
                 refreshSherpaDerived()
-                clearStaleErrorIfReady()
+                clearStaleSetupErrorIfReady()
             }
         }
         viewModelScope.launch {
             container.uiLocalization.state.collectLatest { l10n ->
-                mutableState.value = mutableState.value.copy(
-                    uiLanguageCode = l10n.languageCode,
-                    uiLocalizationBusy = l10n.modelBusy,
-                    uiLocalizationError = l10n.error,
-                    uiLocalizationStage = l10n.stage,
-                    uiLocalizationTranslated = l10n.translatedCount,
-                    uiLocalizationTotal = l10n.translatedTotal
-                )
+                mutableState.update { curr ->
+                    curr.copy(
+                        uiLanguageCode = l10n.languageCode,
+                        uiLocalizationBusy = l10n.modelBusy,
+                        uiLocalizationError = l10n.error,
+                        uiLocalizationStage = l10n.stage,
+                        uiLocalizationTranslated = l10n.translatedCount,
+                        uiLocalizationTotal = l10n.translatedTotal
+                    )
+                }
             }
         }
         viewModelScope.launch { container.uiLocalization.restore() }
         viewModelScope.launch {
             container.runtimeStore.state.collectLatest { runtime ->
-                mutableState.value = mutableState.value.copy(
-                    runtime = runtime,
-                    micPermissionGranted = hasMicPermission(),
-                    overlayPermissionGranted = hasOverlayPermission()
-                )
-                clearStaleErrorIfReady()
+                // Never clear runtime errors here — MediaProjection denial or audio start
+                // failures must remain visible to the user until they fix/retry.
+                mutableState.update { curr ->
+                    curr.copy(
+                        runtime = runtime,
+                        micPermissionGranted = hasMicPermission(),
+                        overlayPermissionGranted = hasOverlayPermission()
+                    )
+                }
             }
         }
         viewModelScope.launch {
             container.languageCatalogStore.state.collectLatest { catalog ->
-                mutableState.value = mutableState.value.copy(
-                    libreLanguages = catalog.languages,
-                    libreLoading = catalog.loading,
-                    libreError = catalog.error
-                )
+                mutableState.update { curr ->
+                    curr.copy(
+                        libreLanguages = catalog.languages,
+                        libreLoading = catalog.loading,
+                        libreError = catalog.error
+                    )
+                }
             }
         }
         viewModelScope.launch {
             container.sherpaModelStore.state.collectLatest { sherpa ->
-                mutableState.value = mutableState.value.copy(sherpaModels = sherpa)
+                mutableState.update { it.copy(sherpaModels = sherpa) }
                 refreshSherpaDerived()
-                clearStaleErrorIfReady()
+                clearStaleSetupErrorIfReady()
             }
         }
         if (BuildConfig.GITHUB_SELF_UPDATE_ENABLED) {
             viewModelScope.launch {
                 container.updateChecker.available.collectLatest { info ->
-                    mutableState.value = mutableState.value.copy(availableUpdate = info)
-                    if (info != null) container.updateNotifier.notifyIfNew(info)
+                    mutableState.update { it.copy(availableUpdate = info) }
                 }
             }
-            // One-shot check on launch so users see an update even before the periodic worker runs.
             viewModelScope.launch { container.updateChecker.check() }
         }
     }
@@ -134,19 +160,35 @@ class MainViewModel(
     }
 
     fun openUpdateUrl(context: Context, info: UpdateInfo) {
-        val target = info.apkDownloadUrl ?: info.releasePageUrl
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+        val candidate = info.apkDownloadUrl ?: info.releasePageUrl
+        val target = candidate.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: info.releasePageUrl.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: return
+        safeOpenUrl(context, target)
+    }
+
+    fun safeOpenUrl(context: Context, url: String) {
+        if (!url.startsWith("https://", ignoreCase = true) && !url.startsWith("http://", ignoreCase = true)) return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("MainViewModel", "No browser installed to open URL", e)
+        } catch (e: RuntimeException) {
+            Log.w("MainViewModel", "Unable to open URL", e)
+        }
     }
 
     fun refreshPermissionState() {
-        mutableState.value = mutableState.value.copy(
-            micPermissionGranted = hasMicPermission(),
-            overlayPermissionGranted = hasOverlayPermission()
-        )
-        clearStaleErrorIfReady()
+        mutableState.update {
+            it.copy(
+                micPermissionGranted = hasMicPermission(),
+                overlayPermissionGranted = hasOverlayPermission()
+            )
+        }
+        clearStaleSetupErrorIfReady()
     }
 
     fun updateSource(code: String) {
@@ -159,11 +201,21 @@ class MainViewModel(
 
     fun swapLanguages() {
         viewModelScope.launch {
-            container.settingsRepository.update {
-                it.copy(
-                    sourceLanguageCode = it.targetLanguageCode,
-                    targetLanguageCode = it.sourceLanguageCode
-                )
+            container.settingsRepository.update { current ->
+                val newSource = current.targetLanguageCode
+                val newTarget = current.sourceLanguageCode
+                // Under on-device Sherpa, prevent swapping an unsupported target language
+                // (e.g. Spanish) into the source slot where no Sherpa model exists.
+                if (current.sttBackend == SttBackend.LOCAL_SHERPA &&
+                    SherpaModelCatalog.defaultFor(newSource) == null
+                ) {
+                    current
+                } else {
+                    current.copy(
+                        sourceLanguageCode = newSource,
+                        targetLanguageCode = newTarget
+                    )
+                }
             }
         }
     }
@@ -190,9 +242,17 @@ class MainViewModel(
 
     fun applyProfile(profile: CaptionProfile) {
         viewModelScope.launch {
-            container.settingsRepository.update {
-                it.copy(
-                    sourceLanguageCode = profile.sourceLanguage,
+            container.settingsRepository.update { current ->
+                val validSource = if (
+                    current.sttBackend == SttBackend.LOCAL_SHERPA &&
+                    SherpaModelCatalog.defaultFor(profile.sourceLanguage) == null
+                ) {
+                    current.sourceLanguageCode
+                } else {
+                    profile.sourceLanguage
+                }
+                current.copy(
+                    sourceLanguageCode = validSource,
                     targetLanguageCode = profile.targetLanguage,
                     textSizeSp = profile.textSizeSp,
                     showOriginal = profile.showOriginal
@@ -212,7 +272,6 @@ class MainViewModel(
     fun updateBaseUrl(url: String) {
         viewModelScope.launch {
             container.settingsRepository.update { it.copy(serverBaseUrl = url) }
-            container.languageCatalogStore.refresh()
         }
     }
 
@@ -221,7 +280,16 @@ class MainViewModel(
     }
 
     fun updateAudioSource(source: AudioSource) {
-        viewModelScope.launch { container.settingsRepository.update { it.copy(audioSource = source) } }
+        viewModelScope.launch {
+            container.settingsRepository.update { current ->
+                val adjustedBackend = if (source == AudioSource.SYSTEM && current.sttBackend == SttBackend.ANDROID_BUILT_IN) {
+                    SttBackend.LOCAL_SHERPA
+                } else {
+                    current.sttBackend
+                }
+                current.copy(audioSource = source, sttBackend = adjustedBackend)
+            }
+        }
     }
 
     fun downloadSherpaModel(model: SherpaModel) {
@@ -236,26 +304,32 @@ class MainViewModel(
         container.sherpaModelStore.delete(model)
     }
 
-    /** Recomputes which Sherpa model serves / is needed for the current source language. */
     private fun refreshSherpaDerived() {
         val source = mutableState.value.settings.sourceLanguageCode
-        mutableState.value = mutableState.value.copy(
-            sherpaActiveModel = container.sherpaModelStore.installedModelFor(source),
-            sherpaNeededModel = SherpaModelCatalog.defaultFor(source)
-        )
+        mutableState.update {
+            it.copy(
+                sherpaActiveModel = container.sherpaModelStore.installedModelFor(source),
+                sherpaNeededModel = SherpaModelCatalog.defaultFor(source)
+            )
+        }
     }
 
     /**
-     * A failed start leaves its error in the runtime store. Once the user has
-     * actually fixed whatever blocked it (permission granted, model
-     * downloaded), clear that stale error so the screen stops contradicting
-     * itself — this was the "Ready" + "Overlay permission is required" bug.
+     * Clears only stale permission/model setup errors once the user fixes those prerequisites,
+     * leaving genuine runtime errors (like denied screen capture or server failures) intact.
      */
-    private fun clearStaleErrorIfReady() {
+    private fun clearStaleSetupErrorIfReady() {
         val ui = mutableState.value
-        if (ui.runtime.running || ui.runtime.lastError == null) return
-        val permissionsOk = hasOverlayPermission() &&
-            (ui.settings.audioSource == AudioSource.SYSTEM || hasMicPermission())
+        val err = ui.runtime.lastError ?: return
+        if (ui.runtime.running) return
+        val isSetupError =
+            err.contains("Overlay permission", ignoreCase = true) ||
+                err.contains("Microphone permission", ignoreCase = true) ||
+                err.contains("No speech model", ignoreCase = true) ||
+                err.contains("No on-device model", ignoreCase = true)
+        if (!isSetupError) return
+
+        val permissionsOk = hasOverlayPermission() && hasMicPermission()
         val modelOk = ui.settings.sttBackend != SttBackend.LOCAL_SHERPA ||
             container.sherpaModelStore.installedModelFor(ui.settings.sourceLanguageCode) != null
         if (permissionsOk && modelOk) {
@@ -268,33 +342,54 @@ class MainViewModel(
     fun updateSttBackend(backend: SttBackend) {
         val specs = mutableState.value.deviceSpecs
         if (specs?.tier == CompatibilityTier.UNSUPPORTED && !mutableState.value.settings.compatibilityOverride && backend == SttBackend.LOCAL_SHERPA) {
-            mutableState.value = mutableState.value.copy(showUnsupportedModal = true)
+            mutableState.update { it.copy(showUnsupportedModal = true) }
             return
         }
-        viewModelScope.launch { container.settingsRepository.update { it.copy(sttBackend = backend) } }
+        viewModelScope.launch {
+            container.settingsRepository.update { current ->
+                val adjustedSource = if (
+                    backend == SttBackend.LOCAL_SHERPA &&
+                    SherpaModelCatalog.defaultFor(current.sourceLanguageCode) == null
+                ) {
+                    "en"
+                } else {
+                    current.sourceLanguageCode
+                }
+                current.copy(sttBackend = backend, sourceLanguageCode = adjustedSource)
+            }
+        }
     }
 
     fun updateTranslationBackend(backend: TranslationBackend) {
         val specs = mutableState.value.deviceSpecs
         if (specs?.tier == CompatibilityTier.UNSUPPORTED && !mutableState.value.settings.compatibilityOverride && backend == TranslationBackend.ML_KIT) {
-            mutableState.value = mutableState.value.copy(showUnsupportedModal = true)
+            mutableState.update { it.copy(showUnsupportedModal = true) }
             return
         }
         viewModelScope.launch { container.settingsRepository.update { it.copy(translationBackend = backend) } }
     }
 
     fun dismissUnsupportedModal() {
-        mutableState.value = mutableState.value.copy(showUnsupportedModal = false)
+        mutableState.update { it.copy(showUnsupportedModal = false) }
     }
 
     fun acknowledgeCompatibility(proceedAnyway: Boolean) {
+        val specs = mutableState.value.deviceSpecs
+        val overrideOnDevice = proceedAnyway && specs?.tier != CompatibilityTier.PASSED
         viewModelScope.launch {
-            container.settingsRepository.update {
-                it.copy(
+            container.settingsRepository.update { curr ->
+                val next = curr.copy(
                     compatibilityGateDone = true,
-                    compatibilityOverride = proceedAnyway &&
-                        mutableState.value.deviceSpecs?.tier != CompatibilityTier.PASSED
+                    compatibilityOverride = overrideOnDevice
                 )
+                if (overrideOnDevice) {
+                    next.copy(
+                        sttBackend = SttBackend.LOCAL_SHERPA,
+                        translationBackend = TranslationBackend.ML_KIT
+                    )
+                } else {
+                    next
+                }
             }
         }
     }
@@ -323,23 +418,21 @@ class MainViewModel(
     }
 
     fun openTutorial() {
-        mutableState.value = mutableState.value.copy(showTutorial = true)
+        mutableState.update { it.copy(showTutorial = true) }
     }
 
     fun closeTutorial() {
-        mutableState.value = mutableState.value.copy(showTutorial = false)
+        mutableState.update { it.copy(showTutorial = false) }
     }
 
     fun updateSttUrl(url: String) {
         viewModelScope.launch { container.settingsRepository.update { it.copy(sttBaseUrl = url) } }
     }
 
-    /** Switches the on-device UI language (downloads ML Kit model + translates). */
     fun updateUiLanguage(code: String) {
         container.uiLocalization.select(code)
     }
 
-    /** Completes first-launch onboarding, choosing the interface language. */
     fun completeOnboarding(languageCode: String) {
         viewModelScope.launch {
             container.settingsRepository.update { it.copy(onboardingComplete = true) }
@@ -352,9 +445,6 @@ class MainViewModel(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}")
         )
-        // Some OEM builds / Android Go devices ship no activity for the per-app overlay
-        // screen (Crashlytics #154). Fall back to the generic overlay list, then to the
-        // app's details page, instead of crashing.
         val fallbacks = listOf(
             intent,
             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
@@ -368,11 +458,7 @@ class MainViewModel(
                 context.startActivity(candidate)
                 return
             } catch (_: ActivityNotFoundException) {
-                // try the next one
             } catch (e: RuntimeException) {
-                // Some OEM builds throw SecurityException / IllegalArgumentException
-                // for restricted settings screens instead; a missing settings
-                // page must never crash the app.
                 Log.w("MainViewModel", "Overlay settings intent rejected: $candidate", e)
             }
         }
@@ -387,12 +473,6 @@ class MainViewModel(
 
     private fun hasOverlayPermission(): Boolean = Settings.canDrawOverlays(getApplication())
 
-    /**
-     * Detects whether the current install came from the Play Store. Used to warn
-     * those users before they switch to a GitHub release (which would break Play
-     * auto-update and may run pre-release code). Sideloaded users see the normal
-     * update banner with no warning.
-     */
     private fun detectPlayStoreInstall(): Boolean {
         val context: Context = getApplication()
         val pm = context.packageManager

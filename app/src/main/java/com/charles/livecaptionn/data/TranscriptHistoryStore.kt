@@ -16,65 +16,48 @@ class TranscriptHistoryStore private constructor(private val file: File) {
 
     constructor(context: Context) : this(File(context.filesDir, "transcript_history.json"))
     internal constructor(file: File, forTesting: Boolean = true) : this(file)
+
     private val mutex = Mutex()
     @Volatile private var policy = HistoryPolicy()
+    private var cachedEntries: MutableList<TranscriptEntry>? = null
 
     suspend fun add(entry: TranscriptEntry) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val arr = readArray()
-            arr.put(entry.toJson())
-            while (arr.length() > policy.maxEntries) arr.remove(0)
-            if (policy.retainHistory) atomicWrite(arr.toString()) else {
+            if (!policy.retainHistory) {
+                cachedEntries = mutableListOf()
                 file.delete()
                 backup.delete()
+                return@withContext
             }
+            val list = loadLocked()
+            list.add(entry)
+            while (list.size > policy.maxEntries) list.removeAt(0)
+            persistLocked(list)
         }
     }
 
     suspend fun getAll(): List<TranscriptEntry> = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val arr = readArray()
-            (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                TranscriptEntry(
-                    timestamp = obj.optLong("timestamp", 0L),
-                    originalText = obj.optString("originalText", ""),
-                    translatedText = obj.optString("translatedText", ""),
-                    sourceLanguage = obj.optString("sourceLanguage", ""),
-                    targetLanguage = obj.optString("targetLanguage", ""),
-                    id = obj.optString("id", legacyId(obj))
-                )
-            }.reversed()
+            loadLocked().asReversed().toList()
         }
     }
 
     suspend fun delete(timestamp: Long): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val arr = readArray()
-            val before = arr.length()
-            val result = JSONArray()
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                if (obj.optLong("timestamp", 0L) != timestamp) {
-                    result.put(obj)
-                }
-            }
-            if (result.length() == before) return@withContext false
-            atomicWrite(result.toString())
+            val list = loadLocked()
+            val removed = list.removeAll { it.timestamp == timestamp }
+            if (!removed) return@withContext false
+            persistLocked(list)
             true
         }
     }
 
     suspend fun deleteById(id: String): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val arr = readArray()
-            val result = JSONArray()
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
-            if (obj.optString("id", legacyId(obj)) != id) result.put(obj)
-        }
-            if (result.length() == arr.length()) return@withContext false
-            atomicWrite(result.toString())
+            val list = loadLocked()
+            val removed = list.removeAll { it.id == id }
+            if (!removed) return@withContext false
+            persistLocked(list)
             true
         }
     }
@@ -83,13 +66,13 @@ class TranscriptHistoryStore private constructor(private val file: File) {
         policy = newPolicy
         withContext(Dispatchers.IO) {
             if (!newPolicy.retainHistory) {
+                cachedEntries = mutableListOf()
                 file.delete()
                 backup.delete()
-            }
-            else {
-                val arr = readArray()
-                while (arr.length() > newPolicy.maxEntries) arr.remove(0)
-                atomicWrite(arr.toString())
+            } else {
+                val list = loadLocked()
+                while (list.size > newPolicy.maxEntries) list.removeAt(0)
+                persistLocked(list)
             }
         }
     }
@@ -97,7 +80,38 @@ class TranscriptHistoryStore private constructor(private val file: File) {
     suspend fun export(): TranscriptExport = TranscriptExport(getAll())
 
     suspend fun clear() = mutex.withLock {
-        withContext(Dispatchers.IO) { file.delete(); backup.delete() }
+        withContext(Dispatchers.IO) {
+            cachedEntries = mutableListOf()
+            file.delete()
+            backup.delete()
+        }
+    }
+
+    private fun loadLocked(): MutableList<TranscriptEntry> {
+        cachedEntries?.let { return it }
+        val arr = readArray()
+        val parsed = mutableListOf<TranscriptEntry>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            parsed.add(
+                TranscriptEntry(
+                    timestamp = obj.optLong("timestamp", 0L),
+                    originalText = obj.optString("originalText", ""),
+                    translatedText = obj.optString("translatedText", ""),
+                    sourceLanguage = obj.optString("sourceLanguage", ""),
+                    targetLanguage = obj.optString("targetLanguage", ""),
+                    id = obj.optString("id").ifBlank { legacyId(obj) }
+                )
+            )
+        }
+        cachedEntries = parsed
+        return parsed
+    }
+
+    private fun persistLocked(list: List<TranscriptEntry>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        atomicWrite(arr.toString())
     }
 
     private fun readArray(): JSONArray {
@@ -115,7 +129,7 @@ class TranscriptHistoryStore private constructor(private val file: File) {
         if (file.exists()) Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
         try {
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+        } catch (_: Throwable) {
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
@@ -131,10 +145,6 @@ class TranscriptHistoryStore private constructor(private val file: File) {
         put("translatedText", translatedText)
         put("sourceLanguage", sourceLanguage)
         put("targetLanguage", targetLanguage)
-    }
-
-    companion object {
-        private const val MAX_ENTRIES = 500
     }
 }
 

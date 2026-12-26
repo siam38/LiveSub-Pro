@@ -9,9 +9,12 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -23,8 +26,6 @@ import com.charles.livecaptionn.R
 import com.charles.livecaptionn.data.TranscriptEntry
 import com.charles.livecaptionn.data.applyGlossary
 import com.charles.livecaptionn.overlay.OverlayController
-import com.charles.livecaptionn.overlay.OverlayFontCatalog
-import com.charles.livecaptionn.overlay.OverlayThemeCatalog
 import com.charles.livecaptionn.overlay.OverlayUiState
 import com.charles.livecaptionn.settings.AudioSource
 import com.charles.livecaptionn.settings.CaptionSettings
@@ -37,33 +38,50 @@ import com.charles.livecaptionn.speech.SpeechEngine
 import com.charles.livecaptionn.speech.SpeechResult
 import com.charles.livecaptionn.speech.StreamingSttEngine
 import com.charles.livecaptionn.speech.SystemAudioEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class CaptionForegroundService : Service() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val engineLifecycleMutex = Mutex()
     private lateinit var app: LiveCaptionApp
 
     private val captionSessionActive = AtomicBoolean(false)
-
     private val overlayReady = MutableStateFlow(0)
 
-    private var speechEngine: SpeechEngine? = null
+    @Volatile private var speechEngine: SpeechEngine? = null
+    private var engineStatusJob: Job? = null
+    private var previewTranslationJob: Job? = null
+    private var finalTranslationChannel: Channel<TranslationRequest>? = null
+
+    private var activeMediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
+
     private var overlayController: OverlayController? = null
-    private var paused = false
+    @Volatile private var paused = false
     private var failureMessage: String? = null
-    private val lineIdCounter = java.util.concurrent.atomic.AtomicLong(0)
+    private val lineIdCounter = AtomicLong(0)
     private val clauseStabilizer = PartialHypothesisStabilizer()
 
     private var currentAudioSource = AudioSource.MIC
@@ -93,19 +111,27 @@ class CaptionForegroundService : Service() {
             ACTION_PAUSE_RESUME -> togglePause()
             ACTION_TOGGLE_MINIMIZE -> toggleMinimized()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun enterForeground(audioSource: AudioSource): Boolean {
-        val wantsMicrophone = audioSource != AudioSource.SYSTEM
         val hasMicPermission = ContextCompat.checkSelfPermission(
             this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+        // Both Microphone AND System Audio (AudioPlaybackCapture) require RECORD_AUDIO on Android.
+        if (!hasMicPermission) {
+            failAndStop("Microphone permission is required for audio capture. Allow it and try again.")
+            return false
+        }
+        if (audioSource == AudioSource.SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            failAndStop("System audio capture requires Android 10 (API 29) or newer. Please switch to Microphone mode.")
+            return false
+        }
+
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            when {
-                audioSource == AudioSource.SYSTEM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                wantsMicrophone && hasMicPermission -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                else -> 0
+            when (audioSource) {
+                AudioSource.SYSTEM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                AudioSource.MIC -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
         } else {
             0
@@ -116,12 +142,9 @@ class CaptionForegroundService : Service() {
             } else {
                 startForeground(NOTIF_ID, buildNotification())
             }
-            if (wantsMicrophone && !hasMicPermission) {
-                failAndStop("Microphone permission not granted. Allow microphone access and try again.")
-                false
-            } else true
+            true
         } catch (t: Throwable) {
-            Log.e("CaptionService", "Unable to enter foreground", t)
+            Log.e(TAG, "Unable to enter foreground", t)
             failAndStop("Captioning could not start: ${t.message ?: "foreground service permission denied"}")
             false
         }
@@ -130,9 +153,10 @@ class CaptionForegroundService : Service() {
     private fun startFlow() {
         if (!captionSessionActive.compareAndSet(false, true)) return
         failureMessage = null
+        paused = false
         clauseStabilizer.resetUtterance()
         if (!Settings.canDrawOverlays(this)) {
-            Log.e("CaptionService", "Overlay permission missing.")
+            Log.e(TAG, "Overlay permission missing.")
             failAndStop("Overlay permission is required. Enable it in system settings and try again.")
             return
         }
@@ -140,36 +164,48 @@ class CaptionForegroundService : Service() {
         serviceScope.launch {
             app.container.settingsRepository.update { it.copy(overlayMinimized = false) }
             val settings = app.container.settingsRepository.settingsFlow.first()
-            Log.d("CaptionService", "startFlow settings minimized=${settings.overlayMinimized} w=${settings.overlayWidthDp}dp h=${settings.overlayHeightDp}dp audio=${settings.audioSource}")
             if (settings.audioSource != currentAudioSource) {
                 currentAudioSource = settings.audioSource
                 if (!enterForeground(currentAudioSource)) return@launch
             }
             val sttLanguageCode = settings.sourceLanguageCode.ifBlank { "en" }
-            val localeForSpeechRec = LocaleMap.bcp47(sttLanguageCode)
 
             if (settings.sttBackend == SttBackend.LOCAL_SHERPA &&
                 app.container.sherpaModelStore.installedModelFor(sttLanguageCode) == null
             ) {
-                failAndStop("No speech model downloaded for '$sttLanguageCode' yet. Open the app and download it in the Speech model section.")
+                failAndStop("No speech model downloaded for '$sttLanguageCode' yet. Open the Models tab to download it.")
                 return@launch
             }
 
-            val mediaProjection = if (currentAudioSource == AudioSource.SYSTEM) {
+            if (currentAudioSource == AudioSource.SYSTEM) {
                 val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 val data = MediaProjectionHolder.data
                 if (data == null) {
-                    Log.e("CaptionService", "MediaProjection data missing.")
+                    Log.e(TAG, "MediaProjection data missing.")
                     failAndStop("System-audio capture permission is missing. Start again and allow capture.")
                     return@launch
                 }
-                mpManager.getMediaProjection(MediaProjectionHolder.resultCode, data)
+                val projection = mpManager.getMediaProjection(MediaProjectionHolder.resultCode, data)
                     ?: run {
                         failAndStop("System-audio capture could not be initialized. Try again.")
                         return@launch
                     }
-            } else {
-                null
+                // Consume the one-shot MediaProjection intent immediately and register the
+                // callback at the service level so hot language reloads reuse this projection.
+                MediaProjectionHolder.clear()
+                activeMediaProjection = projection
+                val cb = object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        if (captionSessionActive.get()) {
+                            Log.w(TAG, "MediaProjection stopped externally")
+                            failAndStop("System audio capture ended. Tap Start to resume.")
+                        }
+                    }
+                }
+                projectionCallback = cb
+                try {
+                    projection.registerCallback(cb, Handler(Looper.getMainLooper()))
+                } catch (_: Throwable) {}
             }
 
             app.container.runtimeStore.update {
@@ -182,102 +218,202 @@ class CaptionForegroundService : Service() {
                 )
             }
 
-            launch(Dispatchers.IO) {
-                val s = app.container.settingsRepository.settingsFlow.first()
-                runCatching {
-                    app.container.translationRepository.prewarm(
-                        s.sourceLanguageCode,
-                        s.targetLanguageCode
-                    )
-                }
-            }
+            startTranslationPipeline()
+            prewarmTranslation(settings.sourceLanguageCode, settings.targetLanguageCode)
 
-            val onSpeechResult = { result: SpeechResult ->
-                val transcript = result.text.trim()
-                if (transcript.isNotEmpty()) {
-                    Log.d("CaptionService", "onSpeechResult final=${result.isFinal} text='$transcript'")
-                    val candidateId = lineIdCounter.incrementAndGet()
-                    app.container.runtimeStore.update {
-                        it.copy(
-                            originalText = transcript,
-                            transcriptLines = recordTranscriptResult(
-                                lines = it.transcriptLines,
-                                originalText = transcript,
-                                isFinal = result.isFinal,
-                                newLineId = candidateId
-                            ),
-                            status = RecognitionStatus.PROCESSING,
-                            lastError = null
-                        )
-                    }
-                    val effectiveId = app.container.runtimeStore.state.value
-                        .transcriptLines.lastOrNull()?.id ?: candidateId
-                    queueTranslation(transcript, effectiveId, result.isFinal, result.segmentEndMs)
-                }
-            }
-
-            val errorSink: (String?) -> Unit = { msg ->
-                app.container.runtimeStore.update { it.copy(lastError = msg) }
-            }
-
-            val backend = settings.sttBackend
-            val useStreaming = backend == SttBackend.LOCAL_SHERPA
-
-            if (useStreaming) {
-                val engine = StreamingSttEngine(
-                    context = this@CaptionForegroundService,
-                    audioSource = currentAudioSource,
-                    mediaProjection = mediaProjection,
-                    languageCode = sttLanguageCode,
-                    sttClient = app.container.localSherpaClient,
-                    scope = serviceScope,
-                    onResult = onSpeechResult,
-                    onError = errorSink
-                )
-                speechEngine = engine
-                observeEngineStatus(engine.status)
-                engine.start()
-            } else {
-                when (currentAudioSource) {
-                    AudioSource.SYSTEM -> {
-                        val engine = SystemAudioEngine(
-                            context = this@CaptionForegroundService,
-                            projection = mediaProjection!!,
-                            sttUrl = settings.sttBaseUrl,
-                            languageCode = sttLanguageCode,
-                            sourceLanguageCode = sttLanguageCode,
-                            sttBackend = settings.sttBackend,
-                            scope = serviceScope,
-                            onResult = onSpeechResult,
-                            onSttError = errorSink
-                        )
-                        speechEngine = engine
-                        observeEngineStatus(engine.status)
-                        engine.start()
-                    }
-                    AudioSource.MIC -> {
-                        val engine = AndroidSpeechRecognizerManager(
-                            this@CaptionForegroundService, onSpeechResult, onError = errorSink
-                        )
-                        engine.setLanguage(localeForSpeechRec)
-                        speechEngine = engine
-                        observeEngineStatus(engine.status)
-                        engine.start()
-                    }
-                }
-            }
+            val started = startSpeechEngine(settings)
+            if (!started) return@launch
 
             showOverlay()
             observeOverlayUpdates()
+            observeLiveSettingsChanges(settings)
             startMetricsLoop()
         }
     }
 
-    // Publishes app RAM / CPU and free device RAM into the runtime state
-    // every 2s, so the dashboard and the overlay stats line stay live even
-    // when no new subtitle arrives.
-    private fun startMetricsLoop() {
+    private data class LiveEngineConfig(
+        val sourceLanguageCode: String,
+        val targetLanguageCode: String,
+        val sttBackend: SttBackend,
+        val audioSource: AudioSource,
+        val sttBaseUrl: String
+    )
+
+    private fun observeLiveSettingsChanges(initial: CaptionSettings) {
         serviceScope.launch {
+            app.container.settingsRepository.settingsFlow
+                .map {
+                    LiveEngineConfig(
+                        sourceLanguageCode = it.sourceLanguageCode.ifBlank { "en" },
+                        targetLanguageCode = it.targetLanguageCode,
+                        sttBackend = it.sttBackend,
+                        audioSource = it.audioSource,
+                        sttBaseUrl = it.sttBaseUrl
+                    )
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest { next ->
+                    if (!captionSessionActive.get()) return@collectLatest
+                    prewarmTranslation(next.sourceLanguageCode, next.targetLanguageCode)
+
+                    if (next.audioSource != currentAudioSource) {
+                        app.container.runtimeStore.update {
+                            it.copy(lastError = "Stop and start again to switch between System Audio and Microphone.")
+                        }
+                        return@collectLatest
+                    }
+
+                    val settingsNow = app.container.settingsRepository.settingsFlow.first()
+                    if (settingsNow.sttBackend == SttBackend.LOCAL_SHERPA &&
+                        app.container.sherpaModelStore.installedModelFor(next.sourceLanguageCode) == null
+                    ) {
+                        app.container.runtimeStore.update {
+                            it.copy(lastError = "Download the speech model for '${next.sourceLanguageCode}' before switching.")
+                        }
+                        return@collectLatest
+                    }
+
+                    // Hot-reload the speech engine with the new source language / backend while
+                    // keeping the overlay and MediaProjection uninterrupted.
+                    Log.i(TAG, "Hot-reloading speech engine for lang=${next.sourceLanguageCode} backend=${next.sttBackend}")
+                    clauseStabilizer.resetUtterance()
+                    previewTranslationJob?.cancel()
+                    startSpeechEngine(settingsNow)
+                }
+        }
+    }
+
+    private suspend fun startSpeechEngine(settings: CaptionSettings): Boolean {
+        val sttLanguageCode = settings.sourceLanguageCode.ifBlank { "en" }
+        val localeForSpeechRec = LocaleMap.bcp47(sttLanguageCode)
+        val onSpeechResult: (SpeechResult) -> Unit = { result ->
+            val transcript = result.text.trim()
+            if (transcript.isNotEmpty() && captionSessionActive.get()) {
+                val candidateId = lineIdCounter.incrementAndGet()
+                var effectiveId = candidateId
+                app.container.runtimeStore.update { state ->
+                    val updatedLines = recordTranscriptResult(
+                        lines = state.transcriptLines,
+                        originalText = transcript,
+                        isFinal = result.isFinal,
+                        newLineId = candidateId
+                    )
+                    effectiveId = updatedLines.lastOrNull()?.id ?: candidateId
+                    state.copy(
+                        originalText = transcript,
+                        transcriptLines = updatedLines,
+                        status = RecognitionStatus.PROCESSING,
+                        lastError = null
+                    )
+                }
+                queueTranslation(transcript, effectiveId, result.isFinal, result.segmentEndMs)
+            }
+        }
+        val errorSink: (String?) -> Unit = { msg ->
+            app.container.runtimeStore.update { it.copy(lastError = msg) }
+        }
+
+        return engineLifecycleMutex.withLock {
+            engineStatusJob?.cancel()
+            engineStatusJob = null
+            val previous = speechEngine
+            speechEngine = null
+            if (previous != null) {
+                try { previous.stopAndJoin() } catch (_: Throwable) {}
+            }
+            if (!captionSessionActive.get()) return@withLock false
+
+            val effectiveBackend = if (
+                settings.sttBackend == SttBackend.ANDROID_BUILT_IN &&
+                currentAudioSource == AudioSource.SYSTEM
+            ) {
+                SttBackend.REMOTE_WHISPER
+            } else {
+                settings.sttBackend
+            }
+
+            when (effectiveBackend) {
+                SttBackend.LOCAL_SHERPA -> {
+                    val engine = StreamingSttEngine(
+                        context = this@CaptionForegroundService,
+                        audioSource = currentAudioSource,
+                        mediaProjection = activeMediaProjection,
+                        languageCode = sttLanguageCode,
+                        sttClient = app.container.localSherpaClient,
+                        scope = serviceScope,
+                        onResult = onSpeechResult,
+                        onError = errorSink,
+                        ownsProjection = false
+                    )
+                    speechEngine = engine
+                    observeEngineStatus(engine.status)
+                    engine.start()
+                }
+                SttBackend.REMOTE_WHISPER -> {
+                    val engine = SystemAudioEngine(
+                        context = this@CaptionForegroundService,
+                        audioSource = currentAudioSource,
+                        projection = activeMediaProjection,
+                        sttUrl = settings.sttBaseUrl,
+                        languageCode = if (settings.autoDetectSource) null else sttLanguageCode,
+                        sttBackend = SttBackend.REMOTE_WHISPER,
+                        scope = serviceScope,
+                        onResult = onSpeechResult,
+                        onSttError = errorSink,
+                        ownsProjection = false
+                    )
+                    speechEngine = engine
+                    observeEngineStatus(engine.status)
+                    engine.start()
+                }
+                SttBackend.ANDROID_BUILT_IN -> {
+                    val engine = AndroidSpeechRecognizerManager(
+                        this@CaptionForegroundService, onSpeechResult, onError = errorSink
+                    )
+                    engine.setLanguage(localeForSpeechRec)
+                    speechEngine = engine
+                    observeEngineStatus(engine.status)
+                    engine.start()
+                }
+            }
+            if (paused) speechEngine?.pause()
+            true
+        }
+    }
+
+    private fun prewarmTranslation(sourceCode: String, targetCode: String) {
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                app.container.translationRepository.prewarm(sourceCode, targetCode)
+            }
+        }
+    }
+
+    private fun startTranslationPipeline() {
+        finalTranslationChannel?.close()
+        val channel = Channel<TranslationRequest>(capacity = Channel.UNLIMITED)
+        finalTranslationChannel = channel
+        // Single ordered consumer guarantees finalized subtitles and saved history
+        // never land out of chronological order even when latencies vary.
+        workerScope.launch {
+            for (req in channel) {
+                try {
+                    translateSnapshot(req)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Final translation failed", t)
+                }
+            }
+        }
+    }
+
+    // Publishes app RAM / CPU and free device RAM into runtime state every 2s
+    // strictly on Dispatchers.IO so Debug.getMemoryInfo() and /proc/self/stat
+    // never block the Main thread.
+    private fun startMetricsLoop() {
+        serviceScope.launch(Dispatchers.IO) {
             var prevTicks = AppMetrics.readCpuTicks()
             var prevTimeMs = SystemClock.elapsedRealtime()
             while (captionSessionActive.get()) {
@@ -286,7 +422,7 @@ class CaptionForegroundService : Service() {
                 app.container.runtimeStore.update {
                     it.copy(appRamMb = ramMb, deviceFreeMb = freeMb)
                 }
-                kotlinx.coroutines.delay(2000)
+                delay(2000)
                 val nowTicks = AppMetrics.readCpuTicks()
                 val nowTimeMs = SystemClock.elapsedRealtime()
                 val pct = AppMetrics.cpuPercent(prevTicks, prevTimeMs, nowTicks, nowTimeMs)
@@ -300,7 +436,8 @@ class CaptionForegroundService : Service() {
     }
 
     private fun observeEngineStatus(statusFlow: StateFlow<RecognitionStatus>) {
-        serviceScope.launch {
+        engineStatusJob?.cancel()
+        engineStatusJob = serviceScope.launch {
             statusFlow.collectLatest { status ->
                 app.container.runtimeStore.update { it.copy(status = status) }
             }
@@ -313,19 +450,17 @@ class CaptionForegroundService : Service() {
                 app.container.runtimeStore.state,
                 app.container.settingsRepository.settingsFlow,
                 overlayReady
-            ) { runtime, settings, _ -> Triple(runtime, settings, true) }
-                .collectLatest { (runtime, settings, hasPro) ->
+            ) { runtime, settings, _ -> runtime to settings }
+                .collectLatest { (runtime, settings) ->
                     val overlay = overlayController ?: return@collectLatest
-                    val ui = buildOverlayUi(runtime, settings, hasPro)
-                    overlay.update(ui)
+                    overlay.update(buildOverlayUi(runtime, settings))
                 }
         }
     }
 
     private fun buildOverlayUi(
         runtime: CaptionRuntimeState,
-        settings: CaptionSettings,
-        hasPro: Boolean
+        settings: CaptionSettings
     ) = OverlayUiState(
         originalText = overlayDisplayOriginalText(runtime),
         translatedText = runtime.translatedText.ifBlank { runtime.originalText },
@@ -340,8 +475,8 @@ class CaptionForegroundService : Service() {
         sourceCode = settings.sourceLanguageCode,
         targetCode = settings.targetLanguageCode,
         statsText = overlayStatsText(runtime),
-        themeId = if (hasPro) settings.overlayThemeId else OverlayThemeCatalog.FREE_THEME_ID,
-        fontId = if (hasPro) settings.overlayFontId else OverlayFontCatalog.FREE_FONT_ID
+        themeId = settings.overlayThemeId,
+        fontId = settings.overlayFontId
     )
 
     private fun overlayStatsText(runtime: CaptionRuntimeState): String {
@@ -350,7 +485,7 @@ class CaptionForegroundService : Service() {
         if (runtime.appCpuPct >= 0) parts.add("CPU ${runtime.appCpuPct}%")
         if (runtime.appRamMb > 0) parts.add("RAM ${runtime.appRamMb} MB")
         if (runtime.deviceFreeMb > 0) {
-            parts.add("Free " + String.format("%.1f GB", runtime.deviceFreeMb / 1024f))
+            parts.add("Free " + String.format(Locale.US, "%.1f GB", runtime.deviceFreeMb / 1024f))
         }
         return parts.joinToString(" · ")
     }
@@ -365,6 +500,8 @@ class CaptionForegroundService : Service() {
     ) {
         if (isFinal) {
             clauseStabilizer.resetUtterance()
+            // Cancel any obsolete in-flight partial preview so final takes priority.
+            previewTranslationJob?.cancel()
             val key = "$lineId|$text|final"
             if (key == lastQueuedKey) return
             lastQueuedKey = key
@@ -376,18 +513,20 @@ class CaptionForegroundService : Service() {
                 segmentEndMs = segmentEndMs,
                 receivedAtMs = SystemClock.elapsedRealtime()
             )
-
-            persistenceScope.launch { translateSnapshot(request) }
+            finalTranslationChannel?.trySend(request)
         } else {
             val shouldEarlyTranslate = clauseStabilizer.shouldDispatchEarlyTranslation(
                 stabilizedPartial = text,
                 nowMs = SystemClock.elapsedRealtime()
             )
-
-            serviceScope.launch {
+            // Conflated preview translation on Dispatchers.Default: supersedes any stale
+            // preview so long utterances stay fresh without queueing redundant work.
+            val prevJob = previewTranslationJob
+            previewTranslationJob = serviceScope.launch(Dispatchers.Default) {
                 val s = app.container.settingsRepository.settingsFlow.first()
                 val isSameLanguage = s.sourceLanguageCode.trim().equals(s.targetLanguageCode.trim(), ignoreCase = true)
                 if (isSameLanguage || shouldEarlyTranslate) {
+                    prevJob?.cancel()
                     val key = "$lineId|$text|preview"
                     if (key != lastQueuedKey) {
                         lastQueuedKey = key
@@ -427,11 +566,6 @@ class CaptionForegroundService : Service() {
         val translateMs = SystemClock.elapsedRealtime() - translateStartMs
         val translatedWithGlossary = applyGlossary(rawTranslated, glossaryEntries)
 
-        // Overall latency for a final cue, measured to the moment its
-        // translation is ready to show (the overlay renders it straight
-        // from this state update). With a known segment end it covers the
-        // endpoint wait + final transcription + translation; without one
-        // it covers everything from the transcription result arriving.
         val shownAtMs = SystemClock.elapsedRealtime()
         val overallMs = when {
             !request.isFinal -> null
@@ -457,7 +591,6 @@ class CaptionForegroundService : Service() {
                         status = if (paused) RecognitionStatus.PAUSED else RecognitionStatus.LISTENING
                     )
                 } else {
-
                     state.copy(
                         translatedText = if (current) translatedWithGlossary else state.translatedText,
                         previewTranslatedText = if (current) translatedWithGlossary else state.previewTranslatedText,
@@ -505,8 +638,7 @@ class CaptionForegroundService : Service() {
                 show(settings.overlayX, settings.overlayY, settings.overlayWidthDp, settings.overlayHeightDp)
             }
             val runtime = app.container.runtimeStore.state.value
-            val hasPro = true
-            overlayController?.update(buildOverlayUi(runtime, settings, hasPro))
+            overlayController?.update(buildOverlayUi(runtime, settings))
             overlayReady.value = overlayReady.value + 1
         }
     }
@@ -529,50 +661,78 @@ class CaptionForegroundService : Service() {
     }
 
     private fun stopFlow() {
+        teardownSession(errorMessage = failureMessage, preserveError = failureMessage != null)
+    }
+
+    private fun failAndStop(message: String) {
+        failureMessage = message
+        teardownSession(errorMessage = message, preserveError = true)
+    }
+
+    private fun teardownSession(errorMessage: String?, preserveError: Boolean) {
         captionSessionActive.set(false)
-        try { speechEngine?.stop() } catch (_: Throwable) {}
+        paused = false
+        lastQueuedKey = null
+        previewTranslationJob?.cancel()
+        previewTranslationJob = null
+        engineStatusJob?.cancel()
+        engineStatusJob = null
+        finalTranslationChannel?.close()
+        finalTranslationChannel = null
+
+        val engineToStop = speechEngine
         speechEngine = null
-        persistenceScope.launch {
-            runCatching { app.container.localSherpaClient.release() }
+
+        // Stop audio capture immediately and release native Sherpa recognizer strictly
+        // AFTER stopAndJoin() finishes, serialized by engineLifecycleMutex.
+        try { engineToStop?.stop() } catch (_: Throwable) {}
+        workerScope.launch {
+            engineLifecycleMutex.withLock {
+                try { engineToStop?.stopAndJoin() } catch (_: Throwable) {}
+                if (!captionSessionActive.get()) {
+                    runCatching { app.container.localSherpaClient.release() }
+                }
+            }
         }
+
+        releaseMediaProjection()
+
         overlayController?.hide()
         overlayController = null
         overlayReady.value = 0
         MediaProjectionHolder.clear()
-        val error = failureMessage
+
+        val resolvedError = errorMessage ?: failureMessage
         failureMessage = null
         app.container.runtimeStore.update {
-            if (error == null) CaptionRuntimeState()
-            else CaptionRuntimeState(status = RecognitionStatus.ERROR, lastError = error)
+            if (!preserveError || resolvedError == null) CaptionRuntimeState()
+            else CaptionRuntimeState(status = RecognitionStatus.ERROR, lastError = resolvedError)
         }
+
+        // Always recreate serviceScope (including after failAndStop) so a subsequent
+        // ACTION_START before Android destroys this Service instance works reliably.
         serviceScope.cancel()
         serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun failAndStop(message: String) {
-        captionSessionActive.set(false)
-        failureMessage = message
-        try { speechEngine?.stop() } catch (_: Throwable) {}
-        speechEngine = null
-        persistenceScope.launch {
-            runCatching { app.container.localSherpaClient.release() }
+    private fun releaseMediaProjection() {
+        val cb = projectionCallback
+        projectionCallback = null
+        val mp = activeMediaProjection
+        activeMediaProjection = null
+        if (cb != null) {
+            try { mp?.unregisterCallback(cb) } catch (_: Throwable) {}
         }
-        overlayController?.hide()
-        overlayController = null
-        MediaProjectionHolder.clear()
-        app.container.runtimeStore.update {
-            it.copy(running = false, paused = false, status = RecognitionStatus.ERROR, lastError = message)
-        }
-        serviceScope.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        try { mp?.stop() } catch (_: Throwable) {}
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        try { stopFlow() } catch (_: Throwable) {}
+        try { teardownSession(errorMessage = null, preserveError = false) } catch (_: Throwable) {}
+        workerScope.cancel()
+        serviceScope.cancel()
     }
 
     private fun buildNotification(): Notification {
@@ -619,6 +779,7 @@ class CaptionForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "CaptionService"
         const val ACTION_START = "caption.action.START"
         const val ACTION_STOP = "caption.action.STOP"
         const val ACTION_PAUSE_RESUME = "caption.action.PAUSE_RESUME"

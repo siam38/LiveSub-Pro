@@ -26,47 +26,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Placeholder google-services.json
-        run: |
-          cat > app/google-services.json <<'EOF'
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "livesub-local",
-              "storage_bucket": "livesub-local.appspot.com"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                  "android_client_info": { "package_name": "com.charles.livecaptionn" }
-                },
-                "oauth_client": [],
-                "api_key": [ { "current_key": "local-placeholder" } ],
-                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
-              }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
-
-      - name: Local properties (ads off)
+      - name: Local properties
         run: |
           cat > local.properties <<EOF
           sdk.dir=$ANDROID_HOME
           translate.url=http://localhost:3006
           stt.url=http://localhost:9000/asr?output=json
-          ads.enabled=false
           EOF
 
-      - name: Fetch sherpa-onnx runtime AAR
+      - name: Fetch and verify sherpa-onnx runtime AAR
         run: |
           mkdir -p app/libs
           curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-2.0.1.aar"
-          ls -la app/libs/
-
-      - name: Fetch gradle wrapper jar from upstream
-        run: curl -sL -o gradle/wrapper/gradle-wrapper.jar "https://raw.githubusercontent.com/chartmann1590/LiveTranscribe-Android/main/gradle/wrapper/gradle-wrapper.jar"
+          echo "a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7  app/libs/sherpa-onnx.aar" | sha256sum -c -
+          ls -lh app/libs/
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -83,29 +56,62 @@ jobs:
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
 
-      - name: Build debug APK
+      - name: Decode release signing keystore from secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "keystore_path=$RUNNER_TEMP/release.keystore" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.release }}" = "true" ]; then
+            echo "::error::Full releases require KEYSTORE_B64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD repository secrets."
+            exit 1
+          else
+            echo "::notice::Signing secrets not set; building pre-release debug preview APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleGithubRelease
+
+      - name: Build pre-release debug preview APK (when signing secrets unset)
+        if: steps.signing.outputs.signed != 'true'
         run: ./gradlew assembleGithubDebug
 
       - name: Prepare APK
         run: |
-          cp app/build/outputs/apk/github/debug/app-github-debug.apk LiveSub-Pro-v1.0.${{ github.run_number }}.apk
-          ls -la LiveSub-Pro-v1.0.${{ github.run_number }}.apk
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            cp app/build/outputs/apk/github/release/app-github-release.apk LiveSub-Pro-v1.0.${{ github.run_number }}-release.apk
+            APK_FILE="LiveSub-Pro-v1.0.${{ github.run_number }}-release.apk"
+          else
+            cp app/build/outputs/apk/github/debug/app-github-debug.apk LiveSub-Pro-v1.0.${{ github.run_number }}-dev.apk
+            APK_FILE="LiveSub-Pro-v1.0.${{ github.run_number }}-dev.apk"
+          fi
+          echo "apk_file=$APK_FILE" >> "$GITHUB_ENV"
+          ls -lh "$APK_FILE"
 
-      - name: Upload test build
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: LiveSub-Pro-v1.0.${{ github.run_number }}
-          path: LiveSub-Pro-v1.0.${{ github.run_number }}.apk
+          path: ${{ env.apk_file }}
           compression-level: 0
 
-      # Builds run manually only, never on push. Unticked publishes a
-      # pre-release for testing; ticked publishes a full release, only
-      # after Siam has tested and said OK. The in-app update checker
-      # only tracks full releases, never pre-releases.
       - name: Publish APK to a GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: LiveSub Pro v1.0.${{ github.run_number }}
           prerelease: ${{ !inputs.release }}
-          files: LiveSub-Pro-v1.0.${{ github.run_number }}.apk
+          files: ${{ env.apk_file }}

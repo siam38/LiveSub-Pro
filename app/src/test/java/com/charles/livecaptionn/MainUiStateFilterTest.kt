@@ -58,12 +58,27 @@ class MainUiStateFilterTest {
         )
         val sources = state.availableSourceLanguages
         assertTrue(sources.any { it.code == "zh" })
+        assertTrue(sources.any { it.code == "yue" })
         assertTrue(sources.any { it.code == "en" })
         assertTrue(sources.any { it.code == "ko" })
         assertTrue(sources.any { it.code == "ja" })
 
         assertTrue(sources.none { it.code == "de" })
         assertTrue(sources.none { it.code == "es" })
+    }
+
+    @Test
+    fun availableSourceLanguages_androidBuiltIn_includesWideLanguageSet() {
+        val state = defaultState().copy(
+            settings = defaultSettings().copy(
+                sttBackend = SttBackend.ANDROID_BUILT_IN,
+                translationBackend = TranslationBackend.ML_KIT
+            )
+        )
+        val sources = state.availableSourceLanguages
+        assertTrue(sources.any { it.code == "en" })
+        assertTrue(sources.any { it.code == "vi" })
+        assertTrue(sources.any { it.code == "id" })
     }
 
     private fun defaultState() = MainUiState()

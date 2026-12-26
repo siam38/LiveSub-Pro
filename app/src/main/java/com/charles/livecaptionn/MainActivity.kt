@@ -8,12 +8,12 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,15 +21,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.charles.livecaptionn.service.CaptionForegroundService
 import com.charles.livecaptionn.service.MediaProjectionHolder
 import com.charles.livecaptionn.settings.AudioSource
+import com.charles.livecaptionn.speech.RecognitionStatus
 import com.charles.livecaptionn.ui.HistoryScreen
 import com.charles.livecaptionn.ui.MainScreen
 import com.charles.livecaptionn.ui.MainViewModel
@@ -41,14 +43,31 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private var showHistory by mutableStateOf(false)
-
     private var pendingProjectionSource: AudioSource? = null
+    private var startCaptionAfterAudioGrant = false
+    private var notificationPromptShown = false
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startCaptioning()
+        val shouldStart = startCaptionAfterAudioGrant
+        startCaptionAfterAudioGrant = false
+        if (granted && shouldStart) {
+            startCaptioning()
+        } else if (!granted && shouldStart) {
+            (application as LiveCaptionApp).container.runtimeStore.update {
+                it.copy(
+                    status = RecognitionStatus.ERROR,
+                    lastError = "Microphone permission is required for audio capture. Allow it and try again."
+                )
+            }
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Non-blocking: captioning works even if notification posting is declined.
     }
 
     private val mediaProjectionLauncher = registerForActivityResult(
@@ -62,7 +81,7 @@ class MainActivity : ComponentActivity() {
         } else {
             (application as LiveCaptionApp).container.runtimeStore.update {
                 it.copy(
-                    status = com.charles.livecaptionn.speech.RecognitionStatus.ERROR,
+                    status = RecognitionStatus.ERROR,
                     lastError = "System-audio capture permission was not granted."
                 )
             }
@@ -76,20 +95,29 @@ class MainActivity : ComponentActivity() {
             val vm: MainViewModel = viewModel(factory = MainViewModelFactory(app.container, application))
             val settings by app.container.settingsRepository.settingsFlow
                 .collectAsStateWithLifecycle(initialValue = null)
-            val onboardingComplete = settings?.onboardingComplete ?: true
+            var showHistory by rememberSaveable { mutableStateOf(false) }
+
+            BackHandler(enabled = showHistory) {
+                showHistory = false
+            }
+
             UiStringsProvider(app.container) {
                 com.charles.livecaptionn.ui.theme.LiveSubProTheme {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        if (!onboardingComplete) {
+                    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                        val loadedSettings = settings
+                        if (loadedSettings == null) {
+                            // Hold clean background while DataStore resolves so MainScreen
+                            // doesn't flicker before OnboardingScreen on first launch.
+                            Box(modifier = Modifier.fillMaxSize())
+                        } else if (!loadedSettings.onboardingComplete) {
                             OnboardingScreen(
                                 viewModel = vm,
-                                onRequestAudioPermission = { requestAudioPermission() },
+                                onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
                                 onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-
                                 if (showHistory) {
                                     HistoryScreen(
                                         historyStore = app.container.transcriptHistory,
@@ -99,7 +127,7 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     MainScreen(
                                         viewModel = vm,
-                                        onRequestAudioPermission = { requestAudioPermission() },
+                                        onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
                                         onStart = { startCaptioning() },
                                         onStop = { stopCaptionService() },
                                         onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
@@ -115,8 +143,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestAudioPermission() {
+    private fun requestAudioPermission(startAfterGrant: Boolean) {
+        startCaptionAfterAudioGrant = startAfterGrant
         audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (notificationPromptShown || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            notificationPromptShown = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private fun startCaptioning() {
@@ -125,15 +165,36 @@ class MainActivity : ComponentActivity() {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 app.container.runtimeStore.update {
                     it.copy(
-                        status = com.charles.livecaptionn.speech.RecognitionStatus.ERROR,
+                        status = RecognitionStatus.ERROR,
                         lastError = "Overlay permission is required. Enable it in system settings and try again."
                     )
                 }
                 return@launch
             }
+
+            // Both Microphone and System Audio (AudioPlaybackCapture) require RECORD_AUDIO.
+            val hasMic = ContextCompat.checkSelfPermission(
+                this@MainActivity, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasMic) {
+                requestAudioPermission(startAfterGrant = true)
+                return@launch
+            }
+
+            maybeRequestNotificationPermission()
+
             val settings = app.container.settingsRepository.settingsFlow.first()
             when (settings.audioSource) {
                 AudioSource.SYSTEM -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        app.container.runtimeStore.update {
+                            it.copy(
+                                status = RecognitionStatus.ERROR,
+                                lastError = "System audio capture requires Android 10 (API 29) or newer. Switch to Microphone mode."
+                            )
+                        }
+                        return@launch
+                    }
                     val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         mpManager.createScreenCaptureIntent(
@@ -146,14 +207,7 @@ class MainActivity : ComponentActivity() {
                     mediaProjectionLauncher.launch(captureIntent)
                 }
                 AudioSource.MIC -> {
-                    val hasMic = ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasMic) {
-                        startCaptionService(AudioSource.MIC)
-                    } else {
-                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                    startCaptionService(AudioSource.MIC)
                 }
             }
         }
@@ -162,7 +216,6 @@ class MainActivity : ComponentActivity() {
     private fun startCaptionService(audioSource: AudioSource) {
         val intent = Intent(this, CaptionForegroundService::class.java).apply {
             action = CaptionForegroundService.ACTION_START
-
             putExtra(CaptionForegroundService.EXTRA_AUDIO_SOURCE, audioSource.name)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -176,6 +229,10 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(this, CaptionForegroundService::class.java).apply {
             action = CaptionForegroundService.ACTION_STOP
         }
-        startService(intent)
+        try {
+            startService(intent)
+        } catch (_: IllegalStateException) {
+            stopService(Intent(this, CaptionForegroundService::class.java))
+        }
     }
 }

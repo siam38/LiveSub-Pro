@@ -3,6 +3,7 @@ package com.charles.livecaptionn.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -12,13 +13,19 @@ import com.charles.livecaptionn.settings.CaptionSettings
 import com.charles.livecaptionn.settings.SttBackend
 import com.charles.livecaptionn.settings.TranslationBackend
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.dataStore by preferencesDataStore(name = "caption_settings")
 
 class SettingsDataStore(private val context: Context) : SettingsRepository {
 
-    override val settingsFlow: Flow<CaptionSettings> = context.dataStore.data.map { p -> p.toCaptionSettings() }
+    override val settingsFlow: Flow<CaptionSettings> = context.dataStore.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .map { p -> p.toCaptionSettings() }
 
     override suspend fun update(transform: (CaptionSettings) -> CaptionSettings) {
         context.dataStore.edit { p ->
@@ -27,7 +34,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             p[SOURCE] = next.sourceLanguageCode
             p[TARGET] = next.targetLanguageCode
             p[AUTO_DETECT] = next.autoDetectSource
-            p[TEXT_SIZE] = next.textSizeSp
+            p[TEXT_SIZE] = next.textSizeSp.coerceIn(12f, 48f)
             p[OPACITY] = next.overlayOpacity.coerceIn(0.2f, 1f)
             p[SHOW_ORIGINAL] = next.showOriginal
             p[BASE_URL] = next.serverBaseUrl.trim()
@@ -42,7 +49,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             p[OVERLAY_H] = next.overlayHeightDp
             p[OVERLAY_THEME] = next.overlayThemeId
             p[OVERLAY_FONT] = next.overlayFontId
-            p[UI_LANG] = next.uiLanguageCode.orEmpty().ifBlank { "en" }
+            p[UI_LANG] = next.uiLanguageCode.ifBlank { "en" }
             p[ONBOARDING_COMPLETE] = next.onboardingComplete
             p[SAVE_HISTORY] = next.saveHistory
             p[BORDERLINE_WARNING_DISMISSED] = next.borderlineWarningDismissed
@@ -62,8 +69,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             sourceLanguageCode = this[SOURCE] ?: defaults.sourceLanguageCode,
             targetLanguageCode = this[TARGET] ?: defaults.targetLanguageCode,
             autoDetectSource = this[AUTO_DETECT] ?: defaults.autoDetectSource,
-            textSizeSp = this[TEXT_SIZE] ?: defaults.textSizeSp,
-            overlayOpacity = this[OPACITY] ?: defaults.overlayOpacity,
+            textSizeSp = (this[TEXT_SIZE] ?: defaults.textSizeSp).coerceIn(12f, 48f),
+            overlayOpacity = (this[OPACITY] ?: defaults.overlayOpacity).coerceIn(0.2f, 1f),
             showOriginal = this[SHOW_ORIGINAL] ?: defaults.showOriginal,
             serverBaseUrl = this[BASE_URL] ?: CaptionSettings.DEFAULT_BASE_URL,
             overlayX = this[OVERLAY_X] ?: defaults.overlayX,

@@ -2,7 +2,9 @@ package com.charles.livecaptionn
 
 import com.charles.livecaptionn.update.UpdateChecker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckerTest {
@@ -65,5 +67,19 @@ class UpdateCheckerTest {
     @Test
     fun parseBuildNumber_dotSuffix_parsesBaseVersion() {
         assertEquals(1_000_042, UpdateChecker.parseBuildNumber("v1.0.42.hotfix"))
+    }
+
+    @Test
+    fun isNewerVersion_handlesPatchAbove1000WithoutOverflow() {
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v1.1.0", localVersionName = "1.0.1000"))
+        assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v1.0.1000", localVersionName = "1.1.0"))
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v1.0.1001", localVersionName = "1.0.1000"))
+    }
+
+    @Test
+    fun isNewerVersion_stableRanksHigherThanPrerelease() {
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5", localVersionName = "1.0.5-dev"))
+        assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5-beta", localVersionName = "1.0.5"))
+        assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5", localVersionName = "1.0.5"))
     }
 }

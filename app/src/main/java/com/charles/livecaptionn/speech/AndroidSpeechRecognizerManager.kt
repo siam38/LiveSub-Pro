@@ -53,34 +53,47 @@ class AndroidSpeechRecognizerManager(
     }
 
     override fun start() {
-        if (running) return
-        running = true
-        paused = false
-        ensureRecognizer()
-        startListeningNow()
+        runOnMain {
+            if (running) return@runOnMain
+            running = true
+            paused = false
+            ensureRecognizer()
+            startListeningNow()
+        }
     }
 
     override fun stop() {
-        running = false
-        paused = false
-        statusMutable.value = RecognitionStatus.IDLE
-        mainHandler.removeCallbacksAndMessages(null)
-        try { recognizer?.stopListening() } catch (_: Throwable) {}
-        try { recognizer?.cancel() } catch (_: Throwable) {}
-        try { recognizer?.destroy() } catch (_: Throwable) {}
-        recognizer = null
+        runOnMain {
+            running = false
+            paused = false
+            statusMutable.value = RecognitionStatus.IDLE
+            mainHandler.removeCallbacksAndMessages(null)
+            try { recognizer?.stopListening() } catch (_: Throwable) {}
+            try { recognizer?.cancel() } catch (_: Throwable) {}
+            try { recognizer?.destroy() } catch (_: Throwable) {}
+            recognizer = null
+        }
     }
 
     override fun pause() {
-        paused = true
-        statusMutable.value = RecognitionStatus.PAUSED
-        try { recognizer?.stopListening() } catch (_: Throwable) {}
+        runOnMain {
+            paused = true
+            statusMutable.value = RecognitionStatus.PAUSED
+            try { recognizer?.stopListening() } catch (_: Throwable) {}
+        }
     }
 
     override fun resume() {
-        if (!running) return
-        paused = false
-        startListeningNow()
+        runOnMain {
+            if (!running) return@runOnMain
+            paused = false
+            startListeningNow()
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block()
+        else mainHandler.post(block)
     }
 
     private fun ensureRecognizer() {
@@ -120,7 +133,7 @@ class AndroidSpeechRecognizerManager(
                         onError(
                             "Your phone's speech service has no $languageCode language pack yet. " +
                                 "Android was asked to download it; if captions don't start, add the " +
-                                "language under Settings > System > Languages > Speech, or use Local Vosk."
+                                "language under Settings > System > Languages > Speech, or use On-device Sherpa."
                         )
                     }
                     if (usingGoogleComponent && consecutiveErrors >= MAX_ERRORS_BEFORE_FALLBACK) {

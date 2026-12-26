@@ -16,9 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -46,7 +47,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.charles.livecaptionn.compatibility.CompatibilityTier
 import com.charles.livecaptionn.compatibility.DeviceSpecs
+import java.util.Locale
 
 // Kept for the device-support banner's external guide link.
 const val REMOTE_SETUP_DOC_URL = "https://github.com/siam38/LiveSub-Pro"
@@ -134,7 +136,8 @@ fun TutorialScreen(
     deviceSpecs: DeviceSpecs?,
     onDismiss: () -> Unit
 ) {
-    var stepIndex by remember { mutableIntStateOf(0) }
+    BackHandler(onBack = onDismiss)
+    var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     val step = GUIDE_STEPS[stepIndex]
     val isLast = stepIndex == GUIDE_STEPS.lastIndex
 
@@ -266,7 +269,7 @@ fun TutorialScreen(
                     enabled = stepIndex > 0,
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Back")
                 }
@@ -277,7 +280,7 @@ fun TutorialScreen(
                     ) {
                         Text("Next")
                         Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 } else {
                     Button(
@@ -296,15 +299,22 @@ fun TutorialScreen(
 
 @Composable
 private fun DeviceStatusCard(specs: DeviceSpecs) {
+    val containerColor = when (specs.tier) {
+        CompatibilityTier.PASSED -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        CompatibilityTier.BORDERLINE -> MaterialTheme.colorScheme.secondaryContainer
+        CompatibilityTier.UNSUPPORTED -> MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = when (specs.tier) {
+        CompatibilityTier.PASSED -> MaterialTheme.colorScheme.onPrimaryContainer
+        CompatibilityTier.BORDERLINE -> MaterialTheme.colorScheme.onSecondaryContainer
+        CompatibilityTier.UNSUPPORTED -> MaterialTheme.colorScheme.onErrorContainer
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = when (specs.tier) {
-                CompatibilityTier.PASSED -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                CompatibilityTier.BORDERLINE -> Color(0xFFFFF8E1)
-                CompatibilityTier.UNSUPPORTED -> Color(0xFFFFEBEE)
-            }
+            containerColor = containerColor,
+            contentColor = contentColor
         )
     ) {
         Row(
@@ -320,7 +330,7 @@ private fun DeviceStatusCard(specs: DeviceSpecs) {
                 contentDescription = null,
                 tint = when (specs.tier) {
                     CompatibilityTier.PASSED -> MaterialTheme.colorScheme.tertiary
-                    CompatibilityTier.BORDERLINE -> Color(0xFFE65100)
+                    CompatibilityTier.BORDERLINE -> MaterialTheme.colorScheme.secondary
                     CompatibilityTier.UNSUPPORTED -> MaterialTheme.colorScheme.error
                 },
                 modifier = Modifier.size(24.dp)
@@ -330,12 +340,13 @@ private fun DeviceStatusCard(specs: DeviceSpecs) {
                 Text(
                     text = "Your device: ${specs.deviceModel}",
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor
                 )
                 Text(
-                    text = "${specs.tier.label} · ${String.format("%.1f", specs.totalRamMb / 1024f)} GB RAM · ${specs.cpuCores} cores",
+                    text = "${specs.tier.label} · ${String.format(Locale.US, "%.1f", specs.totalRamMb / 1024f)} GB RAM · ${specs.cpuCores} cores",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = contentColor.copy(alpha = 0.85f)
                 )
             }
         }

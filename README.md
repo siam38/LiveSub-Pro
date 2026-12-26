@@ -7,7 +7,7 @@ Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [Live
 [![Latest release](https://img.shields.io/github/v/release/siam38/LiveSub-Pro?color=2546d0)](https://github.com/siam38/LiveSub-Pro/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/siam38/LiveSub-Pro/build.yml?label=build&color=2ea44f)](https://github.com/siam38/LiveSub-Pro/actions/workflows/build.yml)
 [![License](https://img.shields.io/github/license/siam38/LiveSub-Pro?color=6366f1)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20(System%20Audio%2010%2B)-131822)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Android%209.0%2B%20(System%20Audio%2010%2B)-131822)](#requirements)
 [![Kotlin](https://img.shields.io/github/languages/top/siam38/LiveSub-Pro?color=7f52ff)](https://github.com/siam38/LiveSub-Pro)
 [![Sherpa-ONNX](https://img.shields.io/badge/Sherpa--ONNX-2.0.1-0f766e)](https://github.com/k2-fsa/sherpa-onnx)
 [![APK size](https://img.shields.io/badge/APK-~128%20MB-334155)](https://github.com/siam38/LiveSub-Pro/releases/latest)
@@ -106,7 +106,7 @@ CaptionForegroundService (Pre/Post Glossary + Same-language fast path + Clause p
 
 ## Requirements
 
-- **Android 8.0 (API 26)+** for Microphone captioning; **Android 10 (API 29)+** for System Audio capture.
+- **Android 9.0 (API 28)+** for Microphone captioning; **Android 10 (API 29)+** for System Audio capture.
 - **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM, 4+ CPU cores for on-device Sherpa-ONNX + ML Kit. Devices below 2.5 GB RAM automatically fall back to self-hosted Remote Whisper & LibreTranslate mode.
 
 ---

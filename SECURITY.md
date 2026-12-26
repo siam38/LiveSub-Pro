@@ -37,8 +37,8 @@ The following are **out of scope**:
 
 LiveSub Pro is engineered for local-first privacy:
 
-- **No accounts, no ads, no analytics** — the `github` flavor only queries the public GitHub Releases API to check for new APK versions (and the `play` flavor disables self-update checks entirely).
+- **No accounts, no ads, no analytics** — zero analytics or crash-telemetry SDKs are bundled. The `github` flavor only queries the public GitHub Releases API to check for new APK versions (and the `playstore` flavor disables self-update checks entirely).
 - **100% On-device speech & translation by default** — Sherpa-ONNX streaming recognition and Google ML Kit neural translation run locally on the device after model download.
-- **Safe direct model downloads** — Sherpa-ONNX model files are fetched directly over HTTPS from pinned HuggingFace repositories into app-private storage (`filesDir/sherpa/<id>`) using `.part` staging files and exact byte-size verification, avoiding archive extraction path-traversal (`zip-slip`) risks.
-- **Release log sanitization** — HTTP body logging for the feedback relay is strictly gated to `BuildConfig.DEBUG` (`Level.NONE` in release builds).
+- **Safe direct model downloads & verified runtime** — Sherpa-ONNX model files are fetched directly over HTTPS from pinned HuggingFace repositories into app-private storage (`filesDir/sherpa/<id>`, excluded from cloud backups) using `.part` staging files and exact byte-size verification, avoiding archive extraction path-traversal (`zip-slip`) risks. CI verifies the SHA-256 checksum of `sherpa-onnx.aar` and uses R8-minified, secret-signed release APKs.
+- **Release log sanitization** — Raw spoken/translated text is never logged, and HTTP logging is strictly gated to `BuildConfig.DEBUG`.
 - **Minimal permissions** — `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE` (`microphone` and `mediaProjection`), `POST_NOTIFICATIONS`, and `INTERNET`.

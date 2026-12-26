@@ -11,6 +11,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineToneCtcModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,11 +19,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 // How fast a spoken segment is finalized into a subtitle cue. A cue is only
-// translated once its segment ends, so these two values are the subtitle
-// latency: PAUSE_SECONDS of trailing silence ends a segment at a natural
-// phrase pause, and MAX_SEGMENT_SECONDS caps continuous speech (rule3's
-// min utterance length — sherpa's own default there is 20s, which made
-// unbroken dialogue wait up to 20s for its first subtitle).
+// translated once its segment ends (aside from early clause previews), so
+// these two values control subtitle latency: PAUSE_SECONDS of trailing silence
+// ends a segment at a natural phrase pause, and MAX_SEGMENT_SECONDS caps
+// continuous speech (sherpa's own default is 20s).
 internal object SherpaEndpointTuning {
     const val PAUSE_SECONDS = 0.5f
     const val MAX_SEGMENT_SECONDS = 7.0f
@@ -32,100 +32,118 @@ internal object SherpaEndpointTuning {
 // the requested language from SherpaModelCatalog.
 class LocalSherpaSttClient(private val store: SherpaModelStore) : StreamingSttClient {
 
-    private var recognizer: OnlineRecognizer? = null
-    private var recognizerModelId: String? = null
+    @Volatile private var recognizer: OnlineRecognizer? = null
+    @Volatile private var recognizerModelId: String? = null
+    @Volatile private var recognizerSampleRate: Int = 16_000
     private val recognizerMutex = Mutex()
 
     override suspend fun openSession(languageCode: String, sampleRate: Int): StreamingSttSession? {
         val model = store.installedModelFor(languageCode) ?: return null
-        val rec = recognizerFor(model) ?: return null
-        return try {
-            SherpaStreamingSession(rec)
-        } catch (t: Throwable) {
-            Log.w(TAG, "openSession failed", t)
-            null
+        val effectiveRate = sampleRate.coerceAtLeast(8_000)
+        return recognizerMutex.withLock {
+            val rec = recognizerForLocked(model, effectiveRate) ?: return@withLock null
+            try {
+                SherpaStreamingSession(rec, effectiveRate)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "openSession failed", t)
+                null
+            }
         }
     }
 
     /**
      * Releases the native ONNX Runtime recognizer when captioning stops so ~200 MB
      * of native heap buffers are not retained while the app sits idle.
+     * Callers MUST finish/close active [SherpaStreamingSession] instances first.
      */
     suspend fun release() {
         recognizerMutex.withLock {
+            releaseLocked()
+        }
+    }
+
+    private fun releaseLocked() {
+        val existing = recognizer
+        recognizer = null
+        recognizerModelId = null
+        if (existing != null) {
             try {
-                recognizer?.release()
+                existing.release()
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to release Sherpa recognizer", t)
-            } finally {
-                recognizer = null
-                recognizerModelId = null
             }
         }
     }
 
-    private suspend fun recognizerFor(model: SherpaModel): OnlineRecognizer? {
-        if (recognizer != null && recognizerModelId == model.id) return recognizer
-        return recognizerMutex.withLock {
-            if (recognizer != null && recognizerModelId == model.id) return@withLock recognizer
-            withContext(Dispatchers.IO) {
-                try {
-                    val dir = store.modelDir(model)
-                    val threads = optimalThreadCount()
-                    fun path(prefix: String): String =
-                        File(dir, model.files.first { it.name.startsWith(prefix) }.name).absolutePath
-                    val modelConfig = when (model.type) {
-                        SherpaModelType.TRANSDUCER -> OnlineModelConfig(
-                            transducer = OnlineTransducerModelConfig(
-                                encoder = path("encoder"),
-                                decoder = path("decoder"),
-                                joiner = path("joiner")
-                            ),
-                            tokens = File(dir, "tokens.txt").absolutePath,
-                            numThreads = threads,
-                            modelType = model.modelType,
-                            modelingUnit = if (model.bpeFile != null) "cjkchar+bpe" else "",
-                            bpeVocab = model.bpeFile?.let { File(dir, it).absolutePath } ?: ""
-                        )
-                        SherpaModelType.PARAFORMER -> OnlineModelConfig(
-                            paraformer = OnlineParaformerModelConfig(
-                                encoder = path("encoder"),
-                                decoder = path("decoder")
-                            ),
-                            tokens = File(dir, "tokens.txt").absolutePath,
-                            numThreads = threads,
-                            modelType = model.modelType
-                        )
-                        SherpaModelType.TONE_CTC -> OnlineModelConfig(
-                            toneCtc = OnlineToneCtcModelConfig(
-                                model = File(dir, "model.onnx").absolutePath
-                            ),
-                            tokens = File(dir, "tokens.txt").absolutePath,
-                            numThreads = threads,
-                            modelType = model.modelType
-                        )
-                    }
-                    val config = OnlineRecognizerConfig(
-                        featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
-                        modelConfig = modelConfig,
-                        endpointConfig = EndpointConfig(
-                            rule1 = EndpointRule(false, 2.4f, 0.0f),
-                            rule2 = EndpointRule(true, SherpaEndpointTuning.PAUSE_SECONDS, 0.0f),
-                            rule3 = EndpointRule(false, 0.0f, SherpaEndpointTuning.MAX_SEGMENT_SECONDS)
+    private suspend fun recognizerForLocked(model: SherpaModel, sampleRate: Int): OnlineRecognizer? {
+        val existing = recognizer
+        if (existing != null && recognizerModelId == model.id && recognizerSampleRate == sampleRate) {
+            return existing
+        }
+        return withContext(Dispatchers.IO) {
+            try {
+                val dir = store.modelDir(model)
+                val threads = optimalThreadCount()
+                fun path(prefix: String): String =
+                    File(dir, model.files.first { it.name.startsWith(prefix) }.name).absolutePath
+                val modelConfig = when (model.type) {
+                    SherpaModelType.TRANSDUCER -> OnlineModelConfig(
+                        transducer = OnlineTransducerModelConfig(
+                            encoder = path("encoder"),
+                            decoder = path("decoder"),
+                            joiner = path("joiner")
                         ),
-                        enableEndpoint = true,
-                        decodingMethod = "greedy_search"
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        numThreads = threads,
+                        modelType = model.modelType,
+                        modelingUnit = if (model.bpeFile != null) "cjkchar+bpe" else "",
+                        bpeVocab = model.bpeFile?.let { File(dir, it).absolutePath } ?: ""
                     )
-                    try { recognizer?.release() } catch (_: Throwable) {}
-                    OnlineRecognizer(config = config).also {
-                        recognizer = it
-                        recognizerModelId = model.id
-                        Log.i(TAG, "Loaded Sherpa model '${model.id}' with $threads threads")
-                    }
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Failed to create Sherpa recognizer for ${model.id}", t)
-                    null
+                    SherpaModelType.PARAFORMER -> OnlineModelConfig(
+                        paraformer = OnlineParaformerModelConfig(
+                            encoder = path("encoder"),
+                            decoder = path("decoder")
+                        ),
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        numThreads = threads,
+                        modelType = model.modelType
+                    )
+                    SherpaModelType.TONE_CTC -> OnlineModelConfig(
+                        toneCtc = OnlineToneCtcModelConfig(
+                            model = File(dir, "model.onnx").absolutePath
+                        ),
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        numThreads = threads,
+                        modelType = model.modelType
+                    )
                 }
+                val config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = sampleRate, featureDim = 80),
+                    modelConfig = modelConfig,
+                    endpointConfig = EndpointConfig(
+                        rule1 = EndpointRule(false, 2.4f, 0.0f),
+                        rule2 = EndpointRule(true, SherpaEndpointTuning.PAUSE_SECONDS, 0.0f),
+                        rule3 = EndpointRule(false, 0.0f, SherpaEndpointTuning.MAX_SEGMENT_SECONDS)
+                    ),
+                    enableEndpoint = true,
+                    decodingMethod = "greedy_search"
+                )
+                // Always clear references before allocating the replacement so a
+                // constructor failure can never leave a dangling freed pointer.
+                releaseLocked()
+                OnlineRecognizer(config = config).also {
+                    recognizer = it
+                    recognizerModelId = model.id
+                    recognizerSampleRate = sampleRate
+                    Log.i(TAG, "Loaded Sherpa model '${model.id}' with $threads threads @ ${sampleRate}Hz")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to create Sherpa recognizer for ${model.id}", t)
+                null
             }
         }
     }
@@ -140,32 +158,51 @@ class LocalSherpaSttClient(private val store: SherpaModelStore) : StreamingSttCl
     }
 }
 
-// Live Sherpa session. FeedResult is shared with the streaming engine:
-// accepted=true means an endpoint (pause) finalized the current segment.
-// Not thread-safe — call from a single worker coroutine.
+// Live Sherpa session. SttFeedResult.accepted=true means an endpoint finalized the segment.
+// Owned and invoked exclusively by a single capture coroutine to prevent JNI races.
 class SherpaStreamingSession internal constructor(
-    private val recognizer: OnlineRecognizer
+    private val recognizer: OnlineRecognizer,
+    private val sampleRate: Int = 16_000
 ) : StreamingSttSession {
 
     private val stream: OnlineStream = recognizer.createStream()
-    private val audioPreprocessor = AudioPreprocessor()
+    private val audioPreprocessor = AudioPreprocessor(sampleRate = sampleRate)
     private val stabilizer = PartialHypothesisStabilizer()
+    private var reusableShorts = ShortArray(DEFAULT_FRAME_SAMPLES)
+    private var reusableFloats = FloatArray(DEFAULT_FRAME_SAMPLES)
     @Volatile private var closed = false
+
+    val lastConditionedRms: Float
+        get() = audioPreprocessor.lastConditionedRms
 
     override fun feed(pcm: ByteArray, length: Int): SttFeedResult {
         if (closed) return SttFeedResult("", accepted = false)
+        val count = (length.coerceAtMost(pcm.size)) / 2
+        if (count <= 0) return SttFeedResult("", accepted = false)
+        if (reusableShorts.size < count) {
+            reusableShorts = ShortArray(count)
+        }
+        var j = 0
+        for (i in 0 until count) {
+            val low = pcm[j].toInt() and 0xFF
+            val high = pcm[j + 1].toInt() shl 8
+            reusableShorts[i] = (high or low).toShort()
+            j += 2
+        }
+        return feedShorts(reusableShorts, count)
+    }
+
+    override fun feedShorts(pcm: ShortArray, count: Int): SttFeedResult {
+        if (closed) return SttFeedResult("", accepted = false)
+        val n = count.coerceIn(0, pcm.size)
+        if (n <= 0) return SttFeedResult("", accepted = false)
         return try {
-            val count = (length.coerceAtMost(pcm.size)) / 2
-            val shorts = ShortArray(count)
-            var j = 0
-            for (i in 0 until count) {
-                val low = pcm[j].toInt() and 0xFF
-                val high = pcm[j + 1].toInt() shl 8
-                shorts[i] = (high or low).toShort()
-                j += 2
+            if (reusableFloats.size < n) {
+                reusableFloats = FloatArray(n)
             }
-            val conditioned = audioPreprocessor.processPcm16(shorts, count)
-            stream.acceptWaveform(conditioned, 16_000)
+            audioPreprocessor.processPcm16Into(pcm, n, reusableFloats)
+            val samples = if (n == reusableFloats.size) reusableFloats else reusableFloats.copyOf(n)
+            stream.acceptWaveform(samples, sampleRate)
             while (recognizer.isReady(stream)) recognizer.decode(stream)
             val rawText = recognizer.getResult(stream).text.trim()
             if (recognizer.isEndpoint(stream)) {
@@ -179,6 +216,17 @@ class SherpaStreamingSession internal constructor(
         } catch (t: Throwable) {
             Log.w("SherpaStreamingSession", "feed failed", t)
             SttFeedResult("", accepted = false)
+        }
+    }
+
+    override fun resetStream() {
+        if (closed) return
+        try {
+            recognizer.reset(stream)
+            audioPreprocessor.reset()
+            stabilizer.resetUtterance()
+        } catch (t: Throwable) {
+            Log.w("SherpaStreamingSession", "resetStream failed", t)
         }
     }
 
@@ -198,5 +246,9 @@ class SherpaStreamingSession internal constructor(
         if (closed) return
         closed = true
         try { stream.release() } catch (_: Throwable) {}
+    }
+
+    companion object {
+        private const val DEFAULT_FRAME_SAMPLES = 1600
     }
 }

@@ -1,7 +1,5 @@
 package com.charles.livecaptionn.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,14 +102,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import android.os.SystemClock
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.charles.livecaptionn.BuildConfig
 import com.charles.livecaptionn.compatibility.CompatibilityTier
 import com.charles.livecaptionn.compatibility.DeviceSpecs
 import com.charles.livecaptionn.overlay.OverlayFontCatalog
 import com.charles.livecaptionn.overlay.OverlayThemeCatalog
+import com.charles.livecaptionn.service.AppMetrics
 import com.charles.livecaptionn.settings.AudioSource
 import com.charles.livecaptionn.settings.Language
 import com.charles.livecaptionn.settings.SttBackend
@@ -121,15 +121,12 @@ import com.charles.livecaptionn.speech.SherpaModel
 import com.charles.livecaptionn.speech.SherpaModelCatalog
 import com.charles.livecaptionn.speech.SherpaModelState
 import com.charles.livecaptionn.translation.MlKitLanguages
-import com.charles.livecaptionn.ui.feedback.FeedbackViewModel
-import com.charles.livecaptionn.ui.feedback.IssueDetailsDialog
-import com.charles.livecaptionn.ui.feedback.ReportProblemDialog
-import com.charles.livecaptionn.ui.feedback.SubmitSuccessSnackbar
 import com.charles.livecaptionn.ui.feedback.SupportAndFeedbackCard
 import com.charles.livecaptionn.ui.l10n.LocalUiStrings
 import com.charles.livecaptionn.ui.l10n.UiLanguagePickerDialog
 import com.charles.livecaptionn.ui.l10n.UiLocalizationRepository.UiLocalizationStage
 import com.charles.livecaptionn.update.UpdateInfo
+import java.util.Locale
 
 private enum class StudioTab(
     val titleKey: String,
@@ -157,17 +154,23 @@ fun MainScreen(
     var selectedTabOrdinal by rememberSaveable { mutableIntStateOf(0) }
     val selectedTab = StudioTab.entries.getOrElse(selectedTabOrdinal) { StudioTab.STUDIO }
 
+    val studioScroll = rememberScrollState()
+    val styleScroll = rememberScrollState()
+    val enginesScroll = rememberScrollState()
+    val toolsScroll = rememberScrollState()
+    val activeScroll = when (selectedTab) {
+        StudioTab.STUDIO -> studioScroll
+        StudioTab.STYLE -> styleScroll
+        StudioTab.ENGINES -> enginesScroll
+        StudioTab.TOOLS -> toolsScroll
+    }
+
     var translateUrlDraft by remember(ui.settings.serverBaseUrl) { mutableStateOf(ui.settings.serverBaseUrl) }
     var sttUrlDraft by remember(ui.settings.sttBaseUrl) { mutableStateOf(ui.settings.sttBaseUrl) }
     var showModelSheet by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refreshPermissionState() }
 
-    val feedbackCtx = LocalContext.current
-    val feedbackApp = feedbackCtx.applicationContext as com.charles.livecaptionn.LiveCaptionApp
-    val feedbackVm: FeedbackViewModel = viewModel(
-        factory = FeedbackViewModel.Factory(feedbackCtx, feedbackApp.container.bugReportRepo)
-    )
-    val feedbackState by feedbackVm.state.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext as com.charles.livecaptionn.LiveCaptionApp
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -188,7 +191,8 @@ fun MainScreen(
 
     val modelReady = when (ui.settings.sttBackend) {
         SttBackend.LOCAL_SHERPA -> ui.sherpaActiveModel != null
-        SttBackend.REMOTE_WHISPER -> true
+        SttBackend.REMOTE_WHISPER,
+        SttBackend.ANDROID_BUILT_IN -> true
     }
 
     // First-run compatibility gate: shown once, before anything else.
@@ -290,28 +294,24 @@ fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(activeScroll)
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val updateCtx = LocalContext.current
+            val ctx = LocalContext.current
             ui.availableUpdate?.let { info ->
                 UpdateAvailableBanner(
                     info = info,
                     fromPlayStore = ui.installedFromPlayStore,
-                    onDownload = { viewModel.openUpdateUrl(updateCtx, info) },
+                    onDownload = { viewModel.openUpdateUrl(ctx, info) },
                     onDismiss = { viewModel.dismissUpdate() }
                 )
             }
 
             val specs = ui.deviceSpecs
-            val setupContext = LocalContext.current
             val openWebDoc: () -> Unit = {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(REMOTE_SETUP_DOC_URL)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                setupContext.startActivity(intent)
+                viewModel.safeOpenUrl(ctx, REMOTE_SETUP_DOC_URL)
             }
 
             if (specs != null) {
@@ -387,16 +387,15 @@ fun MainScreen(
                         sttUrl = sttUrlDraft,
                         onSttUrlChange = { sttUrlDraft = it },
                         onSaveSttUrl = { viewModel.updateSttUrl(sttUrlDraft) },
-                        showStt = ui.settings.audioSource == AudioSource.SYSTEM &&
-                            ui.settings.sttBackend == SttBackend.REMOTE_WHISPER
+                        showStt = ui.settings.sttBackend == SttBackend.REMOTE_WHISPER
                     )
                 }
 
                 StudioTab.TOOLS -> {
                     FeatureToolsCard(
                         settings = ui.settings,
-                        profiles = feedbackApp.container.captionProfiles,
-                        glossary = feedbackApp.container.glossary,
+                        profiles = appContext.container.captionProfiles,
+                        glossary = appContext.container.glossary,
                         micPermissionGranted = ui.micPermissionGranted,
                         overlayPermissionGranted = ui.overlayPermissionGranted,
                         modelReady = modelReady,
@@ -417,19 +416,8 @@ fun MainScreen(
                         onWatchTutorial = { viewModel.openTutorial() },
                         onSimulateTier = { viewModel.setSimulatedTier(it) }
                     )
-                    SupportAndFeedbackCard(
-                        state = feedbackState,
-                        onReportProblem = { feedbackVm.showReportDialog() },
-                        onOpenReport = { feedbackVm.openIssueDetails(it) }
-                    )
+                    SupportAndFeedbackCard()
                 }
-            }
-
-            if (feedbackState.submitSuccess) {
-                SubmitSuccessSnackbar(
-                    message = t["Report submitted successfully!"],
-                    onDismiss = { feedbackVm.clearSubmitSuccess() }
-                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -454,32 +442,6 @@ fun MainScreen(
                     viewModel.dismissUnsupportedModal()
                     viewModel.openTutorial()
                 }
-            )
-        }
-
-        if (feedbackState.showReportDialog) {
-            ReportProblemDialog(
-                state = feedbackState,
-                onDismiss = { feedbackVm.hideReportDialog() },
-                onTitleChange = { feedbackVm.updateReportTitle(it) },
-                onDescriptionChange = { feedbackVm.updateReportDescription(it) },
-                onNameChange = { feedbackVm.updateReporterName(it) },
-                onEmailChange = { feedbackVm.updateReporterEmail(it) },
-                onIncludeDiagnosticsChange = { feedbackVm.updateIncludeDiagnostics(it) },
-                onAttachmentSelected = { feedbackVm.updateAttachmentUri(it) },
-                onClearAttachment = { feedbackVm.clearAttachment() },
-                onSubmit = { feedbackVm.submitReport() }
-            )
-        }
-
-        if (feedbackState.showIssueDetails) {
-            IssueDetailsDialog(
-                state = feedbackState,
-                onDismiss = { feedbackVm.closeIssueDetails() },
-                onReplyTextChange = { feedbackVm.updateReplyText(it) },
-                onReplyAttachmentSelected = { feedbackVm.updateReplyAttachmentUri(it) },
-                onClearReplyAttachment = { feedbackVm.clearReplyAttachment() },
-                onPostReply = { feedbackVm.postReply() }
             )
         }
     }
@@ -509,7 +471,7 @@ private fun CaptionControlCard(
     val isRunning = ui.runtime.running
     val t = LocalUiStrings.current
 
-    val needsMic = ui.settings.audioSource == AudioSource.MIC && !ui.micPermissionGranted
+    val needsMic = !ui.micPermissionGranted
     val needsOverlay = !ui.overlayPermissionGranted
     val needsModel = ui.settings.sttBackend == SttBackend.LOCAL_SHERPA && ui.sherpaActiveModel == null
     val canStart = !needsMic && !needsOverlay && !needsModel
@@ -839,39 +801,46 @@ private fun BlockerCard(text: String, actionLabel: String, onAction: () -> Unit)
 @Composable
 private fun DashboardCard(ui: MainUiState) {
     val context = LocalContext.current
-    var appRamMb by remember { mutableStateOf(0L) }
-    var deviceFreeMb by remember { mutableStateOf(0L) }
+    var idleAppRamMb by remember { mutableStateOf(0L) }
+    var idleDeviceFreeMb by remember { mutableStateOf(0L) }
     var deviceTotalMb by remember { mutableStateOf(0L) }
-    var appCpuPct by remember { mutableStateOf(-1) }
-    val specs = ui.deviceSpecs
-    LaunchedEffect(Unit) {
-        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        var prevTicks = readAppCpuTicks()
-        var prevTimeMs = SystemClock.elapsedRealtime()
-        while (true) {
-            val memInfo = android.os.Debug.MemoryInfo()
-            android.os.Debug.getMemoryInfo(memInfo)
-            appRamMb = memInfo.totalPss / 1024L
-            if (am != null) {
+    var idleAppCpuPct by remember { mutableStateOf(-1) }
+
+    // Poll on Dispatchers.IO (never Main) and skip redundant polling while the foreground
+    // service is already publishing live metrics into ui.runtime.
+    LaunchedEffect(ui.runtime.running) {
+        val appCtx = context.applicationContext
+        val am = appCtx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (deviceTotalMb == 0L && am != null) {
+            deviceTotalMb = withContext(Dispatchers.IO) {
                 val info = android.app.ActivityManager.MemoryInfo()
                 am.getMemoryInfo(info)
-                deviceTotalMb = info.totalMem / (1024 * 1024)
-                deviceFreeMb = info.availMem / (1024 * 1024)
+                info.totalMem / (1024 * 1024)
             }
+        }
+        if (ui.runtime.running) return@LaunchedEffect
+        var prevTicks = withContext(Dispatchers.IO) { AppMetrics.readCpuTicks() }
+        var prevTimeMs = SystemClock.elapsedRealtime()
+        while (true) {
+            val (ramMb, freeMb) = withContext(Dispatchers.IO) {
+                AppMetrics.appRamMb() to AppMetrics.deviceFreeMb(appCtx)
+            }
+            idleAppRamMb = ramMb
+            idleDeviceFreeMb = freeMb
             delay(2000)
-            val nowTicks = readAppCpuTicks()
+            val nowTicks = withContext(Dispatchers.IO) { AppMetrics.readCpuTicks() }
             val nowTimeMs = SystemClock.elapsedRealtime()
-            if (prevTicks >= 0 && nowTicks >= prevTicks && nowTimeMs > prevTimeMs) {
-                // /proc ticks are 100 per second; normalize across all cores.
-                val usedSeconds = (nowTicks - prevTicks) / 100.0
-                val wallSeconds = (nowTimeMs - prevTimeMs) / 1000.0
-                appCpuPct = (usedSeconds / (wallSeconds * cores) * 100).toInt().coerceIn(0, 100)
-            }
+            val pct = AppMetrics.cpuPercent(prevTicks, prevTimeMs, nowTicks, nowTimeMs)
+            if (pct >= 0) idleAppCpuPct = pct
             prevTicks = nowTicks
             prevTimeMs = nowTimeMs
         }
     }
+
+    val appRamMb = if (ui.runtime.running && ui.runtime.appRamMb > 0) ui.runtime.appRamMb else idleAppRamMb
+    val deviceFreeMb = if (ui.runtime.running && ui.runtime.deviceFreeMb > 0) ui.runtime.deviceFreeMb else idleDeviceFreeMb
+    val appCpuPct = if (ui.runtime.running && ui.runtime.appCpuPct >= 0) ui.runtime.appCpuPct else idleAppCpuPct
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -970,10 +939,18 @@ private fun DashboardCard(ui: MainUiState) {
             }
             Text(
                 text = buildString {
-                    append(if (ui.settings.sttBackend == SttBackend.LOCAL_SHERPA) "Sherpa on-device" else "Remote Whisper")
+                    append(
+                        when (ui.settings.sttBackend) {
+                            SttBackend.LOCAL_SHERPA -> "Sherpa on-device"
+                            SttBackend.REMOTE_WHISPER -> "Remote Whisper"
+                            SttBackend.ANDROID_BUILT_IN -> "Android Built-in"
+                        }
+                    )
                     append(" · ")
                     append(if (ui.settings.audioSource == AudioSource.SYSTEM) "System Audio" else "Microphone")
-                    ui.sherpaActiveModel?.let { append(" · "); append(it.displayName) }
+                    if (ui.settings.sttBackend == SttBackend.LOCAL_SHERPA) {
+                        ui.sherpaActiveModel?.let { append(" · "); append(it.displayName) }
+                    }
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1010,19 +987,7 @@ private fun DashboardTile(label: String, value: String, modifier: Modifier = Mod
     }
 }
 
-private fun formatGb(mb: Long): String = String.format("%.1f GB", mb / 1024f)
-
-// Total CPU ticks (user + system) used by this process, from /proc/self/stat.
-private fun readAppCpuTicks(): Long {
-    return try {
-        val stat = java.io.File("/proc/self/stat").readText()
-        val afterComm = stat.substring(stat.lastIndexOf(')') + 2).split(' ')
-        // afterComm[0] is field 3 (state); utime is field 14, stime is field 15.
-        (afterComm[11].toLongOrNull() ?: 0L) + (afterComm[12].toLongOrNull() ?: 0L)
-    } catch (_: Throwable) {
-        -1L
-    }
-}
+private fun formatGb(mb: Long): String = String.format(Locale.US, "%.1f GB", mb / 1024f)
 
 @Composable
 private fun PermissionRevokedDialog(
@@ -1184,8 +1149,17 @@ private fun AudioSourceCard(
                     onClick = { viewModel.updateSttBackend(SttBackend.LOCAL_SHERPA) },
                     modifier = Modifier.weight(1f)
                 )
+                if (!isSystem) {
+                    ChoiceChip(
+                        label = t["Built-in"],
+                        icon = Icons.Filled.Mic,
+                        selected = ui.settings.sttBackend == SttBackend.ANDROID_BUILT_IN,
+                        onClick = { viewModel.updateSttBackend(SttBackend.ANDROID_BUILT_IN) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 ChoiceChip(
-                    label = if (isSystem) t["Remote"] else t["Built-in"],
+                    label = t["Remote"],
                     icon = Icons.Filled.Cloud,
                     selected = ui.settings.sttBackend == SttBackend.REMOTE_WHISPER,
                     onClick = { viewModel.updateSttBackend(SttBackend.REMOTE_WHISPER) },
@@ -1276,10 +1250,13 @@ private fun AudioSourceCard(
                 }
             } else {
                 Text(
-                    text = if (isSystem)
-                        t["Sends captured audio to the configured Whisper ASR endpoint."]
-                    else
-                        t["Uses Android's built-in recognizer. Available locales depend on what's installed on this device."],
+                    text = when (ui.settings.sttBackend) {
+                        SttBackend.REMOTE_WHISPER ->
+                            t["Sends captured audio to the configured Whisper ASR endpoint."]
+                        SttBackend.ANDROID_BUILT_IN ->
+                            t["Uses Android's built-in recognizer. Available locales depend on what's installed on this device."]
+                        SttBackend.LOCAL_SHERPA -> ""
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1350,13 +1327,15 @@ private fun LanguageCard(
                 onPick = { viewModel.updateSource(it.code) }
             )
 
+            val canSwap = ui.settings.sttBackend != SttBackend.LOCAL_SHERPA ||
+                SherpaModelCatalog.defaultFor(ui.settings.targetLanguageCode) != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(t["Target (translation)"], style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = viewModel::swapLanguages) {
+                TextButton(onClick = viewModel::swapLanguages, enabled = canSwap) {
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(t["Swap"])
@@ -1432,7 +1411,9 @@ private fun LanguageCard(
                 }
             }
 
-            if (ui.settings.sttBackend != SttBackend.LOCAL_SHERPA) {
+            if (ui.settings.sttBackend == SttBackend.REMOTE_WHISPER ||
+                ui.settings.translationBackend == TranslationBackend.LIBRE_TRANSLATE
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1850,7 +1831,7 @@ private fun SherpaModelRow(
 private fun formatModelSize(sizeMb: Int): String {
     if (sizeMb >= 1024) {
         val gb = sizeMb / 1024f
-        return if (gb >= 10f) "${gb.toInt()} GB" else String.format("%.1f GB", gb)
+        return if (gb >= 10f) "${gb.toInt()} GB" else String.format(Locale.US, "%.1f GB", gb)
     }
     return "$sizeMb MB"
 }
@@ -1863,7 +1844,7 @@ private fun LiveOverlayPreviewCard(ui: MainUiState) {
         red = android.graphics.Color.red(theme.backgroundRgb) / 255f,
         green = android.graphics.Color.green(theme.backgroundRgb) / 255f,
         blue = android.graphics.Color.blue(theme.backgroundRgb) / 255f,
-        alpha = ui.settings.overlayOpacity.coerceIn(0.45f, 1f)
+        alpha = ui.settings.overlayOpacity.coerceIn(0.20f, 1f)
     )
     val textColor = Color(
         red = android.graphics.Color.red(theme.textRgb) / 255f,
@@ -2090,7 +2071,7 @@ private fun ServerCard(
                     singleLine = true
                 )
                 Text(
-                    text = t.format("Example: %s", "http://<your-pc-ip>:5000") +
+                    text = t.format("Example: %s", "https://translate.example.com (or http://localhost:3006 via adb reverse)") +
                         " The app fetches /languages to populate the dropdowns.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2129,7 +2110,7 @@ private fun ServerCard(
                     singleLine = true
                 )
                 Text(
-                    text = t.format("Example: %s", "http://<your-pc-ip>:9000/asr?output=json"),
+                    text = t.format("Example: %s", "https://whisper.example.com/asr?output=json (or http://localhost:9000/asr?output=json)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2341,39 +2322,45 @@ private fun UnsupportedDeviceBanner(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE))
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.Error,
                     contentDescription = null,
-                    tint = Color(0xFFC62828),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Unsupported for On-Device AI",
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFB71C1C),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.titleSmall
                 )
             }
             Text(
                 text = "This device does not meet the minimum hardware requirements (2.5 GB RAM, 4 CPU cores) for on-device Sherpa & ML Kit processing. To prevent crashes, the app has automatically enabled Remote Whisper and LibreTranslate.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF37474F)
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
             )
             Text(
                 text = "Detected: ${specs.totalRamMb} MB RAM • ${specs.cpuCores} cores • ${if (specs.is64Bit) "64-bit" else "32-bit"} • ${specs.freeStorageMb} MB free",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF546E7A)
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onWatchTutorial,
                     shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2383,6 +2370,9 @@ private fun UnsupportedDeviceBanner(
                 OutlinedButton(
                     onClick = onOpenDoc,
                     shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2403,34 +2393,36 @@ private fun BorderlineDeviceBanner(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1))
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.Memory,
                     contentDescription = null,
-                    tint = Color(0xFFE65100),
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Notice: Limited Hardware Resources",
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFE65100),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.titleSmall
                 )
             }
             Text(
                 text = "Your device (${specs.deviceModel}) meets the minimum requirements, but has limited resources (${specs.totalRamMb} MB RAM, ${specs.cpuCores} cores, ${if (specs.is64Bit) "64-bit" else "32-bit"}). On-device models may experience latency or memory pressure. For best performance, remote Whisper is recommended.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF3E2723)
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onProceedAnyway,
                     shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Proceed Anyway", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -2438,6 +2430,9 @@ private fun BorderlineDeviceBanner(
                 OutlinedButton(
                     onClick = onWatchTutorial,
                     shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))

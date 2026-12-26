@@ -27,6 +27,7 @@ data class Language(
             Language("hi", "Hindi"),
             Language("bn", "Bengali"),
             Language("zh", "Chinese"),
+            Language("yue", "Cantonese"),
             Language("ja", "Japanese"),
             Language("ko", "Korean"),
             Language("id", "Indonesian"),

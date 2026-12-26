@@ -4,20 +4,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
-    id("com.google.firebase.firebase-perf")
 }
 
 // Load local.properties for private server URLs (not committed to git)
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
-}
-fun localBool(key: String, default: Boolean): Boolean {
-    return localProps.getProperty(key)?.trim()?.lowercase()?.let {
-        it == "true" || it == "1" || it == "yes" || it == "on"
-    } ?: default
 }
 
 fun sanitizeServerUrl(raw: String?, fallback: String): String {
@@ -31,18 +23,35 @@ fun sanitizeServerUrl(raw: String?, fallback: String): String {
     return trimmed
 }
 
-// Play Store upload key lives in keystore.properties at the repo root. File
-// is gitignored; a template lives at playstore/keystore.properties.example.
+// Release signing credentials are supplied either via gitignored keystore.properties
+// at the repo root or via CI environment variables (KEYSTORE_PATH / KEYSTORE_PASSWORD /
+// KEY_ALIAS / KEY_PASSWORD). Never commit keystores or passwords to version control.
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val hasReleaseSigning: Boolean = keystoreProps.getProperty("storeFile")?.isNotBlank() == true
+val releaseStoreFile: String? =
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val releaseStorePassword: String? =
+    System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias: String? =
+    System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword: String? =
+    System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning: Boolean =
+    releaseStoreFile != null &&
+        releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null
 
 // CI builds encode GitHub's run number into versionCode so the app's build
 // number matches the release tag (v1.0.<run_number>). Local dev builds get 1.
 // Explicit env overrides (ANDROID_VERSION_CODE / ANDROID_VERSION_NAME) allow
-// the manual Play Publish workflow to set a high monotonic version code.
+// manual release workflows to set a high monotonic version code.
 val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val appVersionCode: Int = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: ciRunNumber
 val appVersionName: String = System.getenv("ANDROID_VERSION_NAME")
@@ -58,6 +67,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
+        manifestPlaceholders["appLabel"] = "LiveSub Pro"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -76,7 +86,6 @@ android {
         // GitHub repo that the in-app update checker queries for new releases.
         buildConfigField("String", "UPDATE_REPO_OWNER", "\"siam38\"")
         buildConfigField("String", "UPDATE_REPO_NAME", "\"LiveSub-Pro\"")
-
     }
 
     flavorDimensions += "distribution"
@@ -93,44 +102,35 @@ android {
     }
 
     signingConfigs {
-        // Fixed signing key committed in the repo so every CI build carries
-        // the same cert and updates install without uninstalling first.
-        create("livesub") {
-            storeFile = rootProject.file("keystore/livesub.keystore")
-            storePassword = "livesubpro"
-            keyAlias = "livesub"
-            keyPassword = "livesubpro"
-            // v1+v2 on: some phone installers reject v2-only APKs.
-            isV1SigningEnabled = true
-            isV2SigningEnabled = true
-        }
         if (hasReleaseSigning) {
             create("release") {
-                val storeFileName = keystoreProps.getProperty("storeFile")
+                val storeFileName = releaseStoreFile!!
                 val resolved = rootProject.file(storeFileName)
                 storeFile = if (resolved.exists()) resolved else file(storeFileName)
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("livesub")
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "LiveSub Pro Dev"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Never ship an unsigned release: fall back to the fixed key.
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("livesub")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -178,50 +178,19 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
-    // sherpa-onnx runtime (Zipformer streaming ASR). The AAR is fetched by CI
-    // into app/libs/ from the official sherpa-onnx GitHub release.
+    // sherpa-onnx runtime (Zipformer / Paraformer / T-One streaming ASR).
+    // Fetched into app/libs/ with SHA-256 verification.
     implementation(files("libs/sherpa-onnx.aar"))
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // On-device translation (Google Translate models cached offline).
     implementation("com.google.mlkit:translate:17.0.3")
 
-    // Firebase BoM pins compatible versions of every Firebase SDK below.
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-analytics-ktx")
-    implementation("com.google.firebase:firebase-crashlytics-ktx")
-    implementation("com.google.firebase:firebase-perf-ktx")
-    // firebase-messaging and firebase-config were removed — not used.
-
-    // Google Mobile Ads (AdMob). Powers the banner at the bottom of the
-    // main UI and the app-open ad.
-
-    // ProcessLifecycleOwner — used by AppOpenAdManager to detect when the
-    // app comes to the foreground so the app-open ad can be shown.
-    implementation("androidx.lifecycle:lifecycle-process:2.8.6")
-
-    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("com.google.android.material:material:1.11.0")
-
-    // Play In-App Review — lets happy users leave a Play Store rating
-    // without leaving the app. No-ops gracefully when Play Store isn't
-    // installed (e.g. sideloaded github-flavor builds).
-
-    // Play Billing — playstore flavor only. Gradle auto-creates the
-    // "playstoreImplementation" configuration from the flavor name; this is
-    // what guarantees zero Play Billing code ships in the github flavor APK.
-    // Pinned to 9.1.0 to satisfy Google Play's Aug 31, 2026 requirement that
-    // all apps use Billing Library 8.0.0+ (9 recommended for latest features).
-
-    // Chrome Custom Tabs — github flavor only, used to open Stripe Checkout /
-    // Customer Portal URLs in-browser. No Stripe SDK, keys, or card UI is ever
-    // compiled into this app; Stripe code lives entirely in the Cloudflare Worker.
-    "githubImplementation"("androidx.browser:browser:1.8.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    // Espresso 3.7 supports the Android 17 input APIs used by the Pixel test device.
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")

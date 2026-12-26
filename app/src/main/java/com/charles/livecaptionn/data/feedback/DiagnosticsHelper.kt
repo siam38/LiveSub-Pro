@@ -1,10 +1,10 @@
 package com.charles.livecaptionn.data.feedback
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,7 +25,7 @@ object DiagnosticsHelper {
         val locale = Locale.getDefault().toString()
         val timeZone = TimeZone.getDefault().id
         val storage = storageInfo()
-        val memory = memoryInfo()
+        val memory = systemMemoryInfo(context)
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
             .format(Date())
 
@@ -41,7 +41,7 @@ object DiagnosticsHelper {
             appendLine("- Locale: $locale")
             appendLine("- Time Zone: $timeZone")
             appendLine("- Storage Free/Total: ${storage.first} / ${storage.second}")
-            appendLine("- Memory Free/Total: ${memory.first} / ${memory.second}")
+            appendLine("- System RAM Free/Total: ${memory.first} / ${memory.second}")
             appendLine("- Timestamp: $now")
         }
     }
@@ -82,12 +82,13 @@ object DiagnosticsHelper {
         }
     }
 
-    private fun memoryInfo(): Pair<String, String> {
+    private fun systemMemoryInfo(context: Context): Pair<String, String> {
         return try {
-            val info = Runtime.getRuntime()
-            val free = info.freeMemory()
-            val total = info.totalMemory()
-            formatSize(free) to formatSize(total)
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return "unknown" to "unknown"
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            formatSize(info.availMem) to formatSize(info.totalMem)
         } catch (_: Exception) {
             "unknown" to "unknown"
         }

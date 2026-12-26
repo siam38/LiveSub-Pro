@@ -31,12 +31,12 @@ class CaptionSettingsTest {
     }
 
     @Test
-    fun defaults_showOriginal_isTrue() {
+    fun defaults_showOriginal_isFalse() {
         assertFalse(CaptionSettings().showOriginal)
     }
 
     @Test
-    fun defaults_textSize_is20() {
+    fun defaults_textSize_is22() {
         assertEquals(22f, CaptionSettings().textSizeSp)
     }
 

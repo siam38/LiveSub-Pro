@@ -4,8 +4,10 @@ import android.util.Log
 import com.charles.livecaptionn.data.SettingsRepository
 import com.charles.livecaptionn.settings.CaptionSettings
 import com.charles.livecaptionn.settings.Language
+import com.charles.livecaptionn.settings.TranslationBackend
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -26,7 +29,6 @@ data class LibreCatalogState(
     val error: String? = null,
     val lastBaseUrl: String = ""
 ) {
-
     fun effective(): List<Language> =
         if (languages.isNotEmpty()) languages else Language.FALLBACK
 }
@@ -38,20 +40,40 @@ class LanguageCatalogStore(
     private val mutable = MutableStateFlow(LibreCatalogState())
     val state: StateFlow<LibreCatalogState> = mutable.asStateFlow()
 
+    private val sharedClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(8, TimeUnit.SECONDS)
+        .build()
+
+    private val moshi: Moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+
     private var refreshJob: Job? = null
 
     init {
         scope.launch {
             settingsRepository.settingsFlow
-                .map { it.serverBaseUrl.ifBlank { CaptionSettings.DEFAULT_BASE_URL } }
+                .map { it.translationBackend to it.serverBaseUrl.trim().ifBlank { CaptionSettings.DEFAULT_BASE_URL } }
                 .distinctUntilChanged()
-                .collect { url -> refreshIfNeeded(url) }
+                .collect { (backend, url) ->
+                    // Only query LibreTranslate when the user actually selects LibreTranslate,
+                    // avoiding pointless cold-start localhost:3006 failures in default ML Kit mode.
+                    if (backend == TranslationBackend.LIBRE_TRANSLATE) {
+                        refreshIfNeeded(url)
+                    }
+                }
         }
     }
 
     fun refresh() {
-        val url = mutable.value.lastBaseUrl.ifBlank { CaptionSettings.DEFAULT_BASE_URL }
-        refreshIfNeeded(url, force = true)
+        scope.launch {
+            val url = settingsRepository.settingsFlow.first().serverBaseUrl
+                .trim()
+                .ifBlank { CaptionSettings.DEFAULT_BASE_URL }
+            refreshIfNeeded(url, force = true)
+        }
     }
 
     private fun refreshIfNeeded(baseUrl: String, force: Boolean = false) {
@@ -73,6 +95,8 @@ class LanguageCatalogStore(
                     lastBaseUrl = baseUrl
                 )
                 Log.d("LanguageCatalog", "Loaded ${mapped.size} languages from $baseUrl")
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 Log.w("LanguageCatalog", "Failed to load languages from $baseUrl", t)
                 mutable.value = LibreCatalogState(
@@ -87,15 +111,9 @@ class LanguageCatalogStore(
 
     private fun buildApi(baseUrl: String): LibreTranslateApi {
         val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
-        val client = OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(8, TimeUnit.SECONDS)
-            .build()
-        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
         return Retrofit.Builder()
             .baseUrl(normalized)
-            .client(client)
+            .client(sharedClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(LibreTranslateApi::class.java)

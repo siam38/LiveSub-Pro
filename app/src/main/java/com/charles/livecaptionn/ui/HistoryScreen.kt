@@ -163,11 +163,21 @@ fun HistoryScreen(
     }
 
     fun shareExport(payload: String, mimeType: String = "text/plain") {
+        // Guard against Android's 1 MB Binder IPC transaction limit for Intent.EXTRA_TEXT.
+        val safePayload = if (payload.length > 200_000) {
+            payload.take(200_000) + "\n\n… (truncated for Android share limit; filter history to export subsets)"
+        } else {
+            payload
+        }
         val share = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
-            putExtra(Intent.EXTRA_TEXT, payload)
+            putExtra(Intent.EXTRA_TEXT, safePayload)
         }
-        context.startActivity(Intent.createChooser(share, t["Share transcripts"]))
+        try {
+            context.startActivity(Intent.createChooser(share, t["Share transcripts"]))
+        } catch (_: Throwable) {
+            android.widget.Toast.makeText(context, "Unable to open share menu", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     Scaffold(

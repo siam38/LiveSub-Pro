@@ -63,4 +63,39 @@ class AudioPreprocessorTest {
         val out = processor.processPcm16(loudWave, loudWave.size)
         assertTrue(out.all { it in -0.991f..0.991f })
     }
+
+    @Test
+    fun processPcm16Into_matchesAllocatingVariantAndUpdatesConditionedRms() {
+        val wave = ShortArray(800) { i ->
+            (1800.0 * sin(2.0 * Math.PI * 440.0 * i / 16000.0)).toInt().toShort()
+        }
+        val p1 = AudioPreprocessor()
+        val p2 = AudioPreprocessor()
+
+        val expected = p1.processPcm16(wave, wave.size)
+        val scratch = FloatArray(1600)
+        val written = p2.processPcm16Into(wave, wave.size, scratch)
+
+        assertEquals(wave.size, written)
+        for (i in 0 until written) {
+            assertEquals(expected[i], scratch[i], 1e-6f)
+        }
+        assertEquals(p1.lastConditionedRms, p2.lastConditionedRms, 1e-6f)
+        assertTrue(p2.lastConditionedRms > 0.01f)
+    }
+
+    @Test
+    fun processPcm16Bytes_preservesLengthAndBoostsQuietSignal() {
+        val processor = AudioPreprocessor(enableDcBlocker = true, enableAgc = true)
+        val bytes = ByteArray(3200)
+        for (i in 0 until 1600) {
+            val s = (600.0 * sin(2.0 * Math.PI * 440.0 * i / 16000.0)).toInt()
+            bytes[i * 2] = (s and 0xFF).toByte()
+            bytes[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+        }
+        processor.processPcm16Bytes(bytes)
+        val out = processor.processPcm16Bytes(bytes)
+        assertEquals(bytes.size, out.size)
+        assertTrue("Expected gain > 1.2f, got ${processor.lastAppliedGain}", processor.lastAppliedGain > 1.2f)
+    }
 }

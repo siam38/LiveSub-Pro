@@ -66,6 +66,8 @@ class OverlayController(
 
     private var controlsVisible = false
     private var lastRenderKey: String? = null
+    private var lastFontId: String? = null
+    private var cachedBoldTypeface: Typeface? = null
     private var lastScreenWidth: Int = 0
     private var lastScreenHeight: Int = 0
 
@@ -294,7 +296,7 @@ class OverlayController(
         if (renderKey == lastRenderKey) return
         lastRenderKey = renderKey
 
-        val effectiveOpacity = ui.opacity.coerceIn(0.45f, 1.0f)
+        val effectiveOpacity = ui.opacity.coerceIn(0.20f, 1.0f)
         val bgAlpha = (effectiveOpacity * 255).roundToInt()
         val textR = Color.red(theme.textRgb)
         val textG = Color.green(theme.textRgb)
@@ -313,18 +315,14 @@ class OverlayController(
         }
 
         val listening = ui.status == RecognitionStatus.LISTENING || ui.status == RecognitionStatus.PROCESSING
-        liveDot?.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(
-                when {
-                    ui.status == RecognitionStatus.PAUSED -> Color.parseColor("#FFC107")
-                    ui.status == RecognitionStatus.ERROR -> Color.parseColor("#FF5252")
-                    listening -> Color.parseColor("#69F0AE")
-                    else -> Color.argb(160, 255, 255, 255)
-                }
-            )
-            setSize(dp(8), dp(8))
+        val dotColor = when {
+            ui.status == RecognitionStatus.PAUSED -> Color.parseColor("#FFC107")
+            ui.status == RecognitionStatus.ERROR -> Color.parseColor("#FF5252")
+            listening -> Color.parseColor("#69F0AE")
+            else -> Color.argb(160, 255, 255, 255)
         }
+        (liveDot?.background as? GradientDrawable)?.setColor(dotColor)
+
         langChip?.text = "${ui.sourceCode.uppercase()} → ${ui.targetCode.uppercase()}  "
         val detail = ui.statusDetail?.trim().orEmpty()
         statusText?.text = buildString {
@@ -344,10 +342,16 @@ class OverlayController(
             if (ui.status == RecognitionStatus.PAUSED) android.R.drawable.ic_media_play
             else android.R.drawable.ic_media_pause
         )
+        minButton?.contentDescription = if (ui.minimized) s["Maximize overlay"] else s["Minimize overlay"]
         minButton?.setImageResource(
             if (ui.minimized) android.R.drawable.arrow_up_float
             else android.R.drawable.arrow_down_float
         )
+
+        if (lastFontId != ui.fontId || cachedBoldTypeface == null) {
+            lastFontId = ui.fontId
+            cachedBoldTypeface = Typeface.create(font.typeface, Typeface.BOLD)
+        }
 
         // Determine whether to show the secondary upper line:
         // 1) Normal bilingual mode (`display.showOriginal`), OR
@@ -378,7 +382,7 @@ class OverlayController(
             else -> display.translatedText
         }
         translatedText?.setTextColor(theme.textRgb)
-        translatedText?.typeface = Typeface.create(font.typeface, Typeface.BOLD)
+        translatedText?.typeface = cachedBoldTypeface
         translatedText?.textSize = if (heroLine == detail && detail.isNotEmpty()) {
             (display.translatedTextSizeSp * 0.78f).coerceAtLeast(13f)
         } else {
@@ -426,6 +430,8 @@ class OverlayController(
         closeButton = null
         resizeHandle = null
         lastRenderKey = null
+        lastFontId = null
+        cachedBoldTypeface = null
     }
 
     private fun dp(value: Int): Int = (value * density).roundToInt()

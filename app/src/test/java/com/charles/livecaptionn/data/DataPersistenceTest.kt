@@ -24,6 +24,11 @@ class DataPersistenceTest {
         assertEquals("Use api", applyGlossary("Use api", listOf(entry.copy(caseSensitive = true))))
     }
 
+    @Test fun glossary_replacementWithDollarAndBackslashDoesNotCrash() {
+        val dollar = GlossaryEntry(phrase = "price", replacement = "$100 \\ USD", caseSensitive = false)
+        assertEquals("The $100 \\ USD is fair", applyGlossary("The PRICE is fair", listOf(dollar)))
+    }
+
     @Test fun export_containsStableIdentityAndText() {
         val entry = TranscriptEntry(id = "entry-1", timestamp = 1_000L, originalText = "Hello", translatedText = "Xin chao", sourceLanguage = "en", targetLanguage = "vi")
         val export = TranscriptExport(listOf(entry))
@@ -31,5 +36,21 @@ class DataPersistenceTest {
         val srt = export.asSrt()
         assertTrue(srt.contains("00:00:00,000 --> 00:00:03,000"))
         assertTrue(srt.contains("Xin chao"))
+    }
+
+    @Test fun export_srtPreventsOverlappingTimestampsForRapidCues() {
+        val first = TranscriptEntry(id = "e1", timestamp = 10_000L, originalText = "First", translatedText = "Mot", sourceLanguage = "en", targetLanguage = "vi")
+        val second = TranscriptEntry(id = "e2", timestamp = 10_500L, originalText = "Second", translatedText = "Hai", sourceLanguage = "en", targetLanguage = "vi")
+        // Pass newest-first (as stored in history) to also verify chronological ordering.
+        val srt = TranscriptExport(listOf(second, first)).asSrt()
+        assertTrue(srt.contains("00:00:00,000 --> 00:00:00,450"))
+        assertTrue(srt.contains("00:00:00,500 --> 00:00:03,500"))
+        assertTrue(srt.indexOf("Mot") < srt.indexOf("Hai"))
+
+        // Sub-250ms burst: second cue shifts forward instead of overlapping cue 1.
+        val rapidSecond = second.copy(timestamp = 10_100L)
+        val rapidSrt = TranscriptExport(listOf(rapidSecond, first)).asSrt()
+        assertTrue(rapidSrt.contains("00:00:00,000 --> 00:00:00,800"))
+        assertTrue(rapidSrt.contains("00:00:00,800 --> 00:00:03,800"))
     }
 }

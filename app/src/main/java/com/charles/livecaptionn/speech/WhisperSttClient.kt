@@ -1,6 +1,7 @@
 package com.charles.livecaptionn.speech
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,25 +11,20 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.ConnectException
-import java.net.URL
 import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 data class TranscribeOutcome(
     val text: String,
-
     val errorMessage: String? = null
 )
 
-class WhisperSttClient {
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
-
+class WhisperSttClient(
+    private val client: OkHttpClient = defaultClient()
+) {
     suspend fun transcribe(wavData: ByteArray, sttUrl: String, languageCode: String?): TranscribeOutcome =
         withContext(Dispatchers.IO) {
             try {
@@ -37,9 +33,13 @@ class WhisperSttClient {
                     return@withContext TranscribeOutcome("", "Speech-to-text URL is empty")
                 }
                 val separator = if ("?" in cleanUrl) "&" else "?"
-                val languageParam = languageCode?.takeIf { it.isNotBlank() }?.let { "&language=$it" }.orEmpty()
+                val validLang = languageCode
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("auto", ignoreCase = true) }
+                val languageParam = validLang?.let {
+                    "&language=${URLEncoder.encode(it, "UTF-8")}"
+                }.orEmpty()
                 val url = "${cleanUrl}${separator}task=transcribe$languageParam"
-                Log.d("WhisperSttClient", "POST $url")
 
                 val body = MultipartBody.Builder()
                     .setType(MultipartBody.FORM)
@@ -65,6 +65,8 @@ class WhisperSttClient {
                         TranscribeOutcome("", "Speech server returned invalid response")
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 Log.w("WhisperSttClient", "STT request failed", t)
                 TranscribeOutcome("", sttFailureMessage(sttUrl, t))
@@ -78,12 +80,27 @@ class WhisperSttClient {
             is UnknownHostException -> "Speech server host not found"
             is ConnectException -> {
                 if (host == "localhost" || host == "127.0.0.1" || host == "::1") {
-                    "Cannot connect to speech server at $host. On a phone, run adb reverse tcp:9000 tcp:9000 or use your computer's network IP."
+                    "Cannot connect to speech server at $host. Forward the port with adb reverse tcp:9000 tcp:9000 or use an HTTPS server URL."
                 } else {
                     "Cannot connect to speech server"
                 }
             }
-            else -> "Speech request failed"
+            else -> {
+                val msg = t.message.orEmpty()
+                if (msg.contains("CLEARTEXT", ignoreCase = true)) {
+                    "Cleartext HTTP is blocked for remote hosts. Use HTTPS or localhost via adb reverse."
+                } else {
+                    "Speech request failed"
+                }
+            }
         }
+    }
+
+    companion object {
+        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
     }
 }

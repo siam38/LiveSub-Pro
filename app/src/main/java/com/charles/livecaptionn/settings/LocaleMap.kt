@@ -20,6 +20,7 @@ object LocaleMap {
         "hi" to "hi-IN",
         "bn" to "bn-IN",
         "zh" to "zh-CN",
+        "yue" to "yue-Hant-HK",
         "ja" to "ja-JP",
         "ko" to "ko-KR",
         "id" to "id-ID",

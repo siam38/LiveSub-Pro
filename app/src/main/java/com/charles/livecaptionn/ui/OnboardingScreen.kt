@@ -58,6 +58,11 @@ import com.charles.livecaptionn.speech.SherpaModelCatalog
 import com.charles.livecaptionn.ui.l10n.LocalUiStrings
 import com.charles.livecaptionn.ui.l10n.UiLanguagePickerDialog
 
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.charles.livecaptionn.compatibility.CompatibilityTier
+import com.charles.livecaptionn.settings.SttBackend
+
 @Composable
 fun OnboardingScreen(
     viewModel: MainViewModel,
@@ -67,8 +72,8 @@ fun OnboardingScreen(
 ) {
     val t = LocalUiStrings.current
     val ui by viewModel.state.collectAsStateWithLifecycle()
-    var step by remember { mutableIntStateOf(0) }
-    var selectedUiCode by remember { mutableStateOf(ui.uiLanguageCode.takeIf { it.isNotBlank() } ?: "en") }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var selectedUiCode by rememberSaveable { mutableStateOf(ui.uiLanguageCode.takeIf { it.isNotBlank() } ?: "en") }
     var showUiPicker by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -81,9 +86,14 @@ fun OnboardingScreen(
     }
     LaunchedEffect(Unit) { viewModel.refreshPermissionState() }
 
+    val modelOptional = ui.settings.sttBackend != SttBackend.LOCAL_SHERPA ||
+        ui.deviceSpecs?.tier == CompatibilityTier.UNSUPPORTED ||
+        ui.sherpaNeededModel == null
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
@@ -165,6 +175,7 @@ fun OnboardingScreen(
                 targetCode = ui.settings.targetLanguageCode,
                 targetOptions = ui.availableTargetLanguages,
                 uiLanguageCode = selectedUiCode,
+                canSwap = SherpaModelCatalog.defaultFor(ui.settings.targetLanguageCode) != null,
                 onPickSource = { viewModel.updateSource(it) },
                 onPickTarget = { viewModel.updateTarget(it) },
                 onSwap = { viewModel.swapLanguages() },
@@ -174,6 +185,7 @@ fun OnboardingScreen(
                 modelName = ui.sherpaNeededModel?.displayName,
                 modelSizeMb = ui.sherpaNeededModel?.totalSizeMb ?: 0,
                 modelReady = ui.sherpaActiveModel != null,
+                modelOptional = modelOptional,
                 downloading = ui.sherpaNeededModel?.let { ui.sherpaModels[it.id]?.downloading } == true,
                 progress = ui.sherpaNeededModel?.let { ui.sherpaModels[it.id]?.progress } ?: 0f,
                 error = ui.sherpaNeededModel?.let { ui.sherpaModels[it.id]?.error },
@@ -206,10 +218,19 @@ fun OnboardingScreen(
                 ) { Text(t["Continue"]) }
                 else -> Button(
                     onClick = { viewModel.completeOnboarding(selectedUiCode) },
-                    enabled = ui.sherpaActiveModel != null,
+                    enabled = ui.sherpaActiveModel != null || modelOptional,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) { Text(t["Get started"]) }
+            }
+        }
+        if (step == 2 && ui.sherpaActiveModel == null && !modelOptional) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { viewModel.completeOnboarding(selectedUiCode) },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text(t["Download later"])
             }
         }
     }
@@ -315,6 +336,7 @@ private fun LanguagesStep(
     targetCode: String,
     targetOptions: List<Language>,
     uiLanguageCode: String,
+    canSwap: Boolean = true,
     onPickSource: (String) -> Unit,
     onPickTarget: (String) -> Unit,
     onSwap: () -> Unit,
@@ -335,7 +357,7 @@ private fun LanguagesStep(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(t["Translate to"], style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = onSwap) {
+                TextButton(onClick = onSwap, enabled = canSwap) {
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(t["Swap"])
@@ -405,6 +427,7 @@ private fun ModelStep(
     modelName: String?,
     modelSizeMb: Int,
     modelReady: Boolean,
+    modelOptional: Boolean = false,
     downloading: Boolean,
     progress: Float,
     error: String?,
@@ -431,6 +454,11 @@ private fun ModelStep(
                     Spacer(Modifier.width(8.dp))
                     Text(t["Model installed and ready."], style = MaterialTheme.typography.bodyMedium)
                 }
+                modelOptional && modelName == null -> Text(
+                    text = t["No on-device model is required for your current configuration. You can download models anytime from the Models tab."],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 downloading -> {
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     Row(
@@ -449,7 +477,7 @@ private fun ModelStep(
                         }
                     }
                 }
-                else -> {
+                modelName != null -> {
                     Button(
                         onClick = onDownload,
                         shape = RoundedCornerShape(10.dp),
@@ -459,7 +487,7 @@ private fun ModelStep(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (error != null) t["Retry download"]
-                            else t.format("Download %s (~%d MB)", modelName ?: "", modelSizeMb)
+                            else t.format("Download %s (~%d MB)", modelName, modelSizeMb)
                         )
                     }
                     error?.let {

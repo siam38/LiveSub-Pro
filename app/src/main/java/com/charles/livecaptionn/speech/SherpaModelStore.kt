@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -36,6 +37,7 @@ class SherpaModelStore(context: Context) {
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val activeCalls = ConcurrentHashMap<String, Call>()
+    private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
 
     private val mutableState = MutableStateFlow(
         SherpaModelCatalog.ALL.associate { it.id to SherpaModelState(installed = isInstalled(it)) }
@@ -53,7 +55,7 @@ class SherpaModelStore(context: Context) {
         val dir = modelDir(model)
         return model.files.all { spec ->
             val f = File(dir, spec.name)
-            f.exists() && f.length() >= spec.sizeBytes
+            f.exists() && f.length() == spec.sizeBytes
         }
     }
 
@@ -70,23 +72,34 @@ class SherpaModelStore(context: Context) {
         SherpaModelCatalog.ALL.sumOf { installedBytes(it) }
 
     fun download(model: SherpaModel) {
-        if (mutableState.value[model.id]?.downloading == true || isInstalled(model)) return
+        if (isInstalled(model)) return
+        // Atomically reserve this model ID before launching so double-taps can never
+        // spawn two concurrent writers against the same .part file.
+        val placeholder = Job()
+        if (activeJobs.putIfAbsent(model.id, placeholder) != null) return
+        cancelledIds.remove(model.id)
+        updateState(model.id, SherpaModelState(downloading = true, progress = 0f, error = null))
+
         val job = scope.launch {
-            update(model.id, SherpaModelState(downloading = true, progress = 0f, error = null))
             val dir = modelDir(model).apply { mkdirs() }
             try {
-                val missingBytes = model.files
-                    .filter { spec ->
-                        val f = File(dir, spec.name)
-                        !f.exists() || f.length() < spec.sizeBytes
+                val missingBytes = model.files.sumOf { spec ->
+                    val target = File(dir, spec.name)
+                    if (target.exists() && target.length() == spec.sizeBytes) {
+                        0L
+                    } else {
+                        val part = File(dir, "${spec.name}.part")
+                        val existingPart = if (part.exists() && part.length() < spec.sizeBytes) part.length() else 0L
+                        (spec.sizeBytes - existingPart).coerceAtLeast(0L)
                     }
-                    .sumOf { it.sizeBytes }
+                }
 
                 if (!hasEnoughDiskSpace(dir, missingBytes + STORAGE_SAFETY_MARGIN_BYTES)) {
-                    update(
+                    val neededMb = ((missingBytes + STORAGE_SAFETY_MARGIN_BYTES) / 1_000_000L).coerceAtLeast(1L)
+                    updateState(
                         model.id,
                         SherpaModelState(
-                            error = "Not enough free storage space (${model.totalSizeMb} MB required)."
+                            error = "Not enough free storage space (~$neededMb MB free required)."
                         )
                     )
                     return@launch
@@ -97,9 +110,9 @@ class SherpaModelStore(context: Context) {
                 for (spec in model.files) {
                     coroutineContext.ensureActive()
                     val target = File(dir, spec.name)
-                    if (target.exists() && target.length() >= spec.sizeBytes) {
+                    if (target.exists() && target.length() == spec.sizeBytes) {
                         doneBytes += target.length()
-                        update(
+                        updateState(
                             model.id,
                             SherpaModelState(
                                 downloading = true,
@@ -107,67 +120,21 @@ class SherpaModelStore(context: Context) {
                             )
                         )
                         continue
+                    } else if (target.exists()) {
+                        // Oversized or truncated leftover file — remove before re-fetching.
+                        target.delete()
                     }
 
                     val part = File(dir, "${spec.name}.part")
-                    val existingPartBytes = if (part.exists()) part.length() else 0L
-                    val reqBuilder = Request.Builder()
-                        .url(model.fileUrl(spec.name))
-                        .header("User-Agent", "LiveSubPro-Android/1.0")
-                    if (existingPartBytes in 1 until spec.sizeBytes) {
-                        reqBuilder.header("Range", "bytes=$existingPartBytes-")
-                    }
+                    val beforeFileDoneBytes = doneBytes
+                    doneBytes = downloadFileWithResume(model, spec, part, beforeFileDoneBytes, totalBytes)
 
-                    val call = client.newCall(reqBuilder.build())
-                    activeCalls[model.id] = call
-
-                    call.execute().use { response ->
-                        if (!response.isSuccessful && response.code != 206) {
-                            throw IllegalStateException("HTTP ${response.code} for ${spec.name}")
-                        }
-                        val isResuming = response.code == 206 && existingPartBytes > 0L
-                        if (isResuming) {
-                            doneBytes += existingPartBytes
-                        } else if (part.exists()) {
-                            part.delete()
-                        }
-
-                        val body = response.body
-                            ?: throw IllegalStateException("Empty body for ${spec.name}")
-                        body.byteStream().use { input ->
-                            FileOutputStream(part, isResuming).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var lastReportedPct = -1
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    val read = input.read(buffer)
-                                    if (read <= 0) break
-                                    output.write(buffer, 0, read)
-                                    doneBytes += read
-                                    val progress = (doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
-                                    val pctInt = (progress * 200).toInt()
-                                    if (pctInt != lastReportedPct) {
-                                        lastReportedPct = pctInt
-                                        update(
-                                            model.id,
-                                            SherpaModelState(
-                                                downloading = true,
-                                                progress = progress
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    activeCalls.remove(model.id)
-
-                    if (part.length() < spec.sizeBytes) {
+                    if (part.length() != spec.sizeBytes) {
                         val actualKb = part.length() / 1024
                         val expectedKb = spec.sizeBytes / 1024
                         part.delete()
                         throw IllegalStateException(
-                            "Incomplete download for ${spec.name} ($actualKb KB / $expectedKb KB)"
+                            "Size mismatch for ${spec.name} ($actualKb KB vs expected $expectedKb KB)"
                         )
                     }
 
@@ -178,23 +145,25 @@ class SherpaModelStore(context: Context) {
                     }
                 }
                 if (isInstalled(model)) {
-                    update(model.id, SherpaModelState(installed = true))
+                    updateState(model.id, SherpaModelState(installed = true))
                 } else {
-                    update(
+                    updateState(
                         model.id,
                         SherpaModelState(error = "Download finished but files look incomplete. Try again.")
                     )
                 }
             } catch (ce: CancellationException) {
                 Log.i(TAG, "Download cancelled for ${model.id}")
-                update(model.id, SherpaModelState(installed = isInstalled(model)))
+                cleanupPartFiles(dir)
+                updateState(model.id, SherpaModelState(installed = isInstalled(model)))
                 throw ce
             } catch (t: Throwable) {
-                if (activeJobs[model.id]?.isCancelled == true) {
-                    update(model.id, SherpaModelState(installed = isInstalled(model)))
+                if (cancelledIds.contains(model.id)) {
+                    cleanupPartFiles(dir)
+                    updateState(model.id, SherpaModelState(installed = isInstalled(model)))
                 } else {
                     Log.w(TAG, "Download failed for ${model.id}", t)
-                    update(
+                    updateState(
                         model.id,
                         SherpaModelState(
                             error = "Download failed: ${t.message ?: t::class.java.simpleName}"
@@ -204,30 +173,119 @@ class SherpaModelStore(context: Context) {
             } finally {
                 activeCalls.remove(model.id)
                 activeJobs.remove(model.id)
+                cancelledIds.remove(model.id)
+                placeholder.cancel()
             }
         }
         activeJobs[model.id] = job
     }
 
+    private suspend fun downloadFileWithResume(
+        model: SherpaModel,
+        spec: SherpaFileSpec,
+        part: File,
+        baseDoneBytes: Long,
+        totalBytes: Long
+    ): Long {
+        var retriedFull = false
+        while (true) {
+            coroutineContext.ensureActive()
+            if (part.exists() && part.length() >= spec.sizeBytes) {
+                part.delete()
+            }
+            val existingPartBytes = if (part.exists()) part.length() else 0L
+            val reqBuilder = Request.Builder()
+                .url(model.fileUrl(spec.name))
+                .header("User-Agent", "LiveSubPro-Android/1.0")
+            if (existingPartBytes in 1 until spec.sizeBytes) {
+                reqBuilder.header("Range", "bytes=$existingPartBytes-")
+            }
+
+            val call = client.newCall(reqBuilder.build())
+            activeCalls[model.id] = call
+
+            var doneBytes = baseDoneBytes
+            var needRetry = false
+            call.execute().use { response ->
+                if (response.code == 416 && existingPartBytes > 0L && !retriedFull) {
+                    // Server rejected Range (e.g., stale partial file) — discard and retry full GET.
+                    part.delete()
+                    retriedFull = true
+                    needRetry = true
+                    return@use
+                }
+                if (!response.isSuccessful && response.code != 206) {
+                    throw IllegalStateException("HTTP ${response.code} for ${spec.name}")
+                }
+                val isResuming = response.code == 206 && existingPartBytes > 0L
+                if (isResuming) {
+                    doneBytes += existingPartBytes
+                } else if (part.exists()) {
+                    part.delete()
+                }
+
+                val body = response.body
+                    ?: throw IllegalStateException("Empty body for ${spec.name}")
+                body.byteStream().use { input ->
+                    FileOutputStream(part, isResuming).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var lastReportedPct = -1
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            doneBytes += read
+                            val progress = (doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            val pctInt = (progress * 200).toInt()
+                            if (pctInt != lastReportedPct) {
+                                lastReportedPct = pctInt
+                                updateState(
+                                    model.id,
+                                    SherpaModelState(
+                                        downloading = true,
+                                        progress = progress
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            activeCalls.remove(model.id)
+            if (!needRetry) return doneBytes
+        }
+    }
+
     fun cancelDownload(model: SherpaModel) {
+        cancelledIds.add(model.id)
         activeCalls.remove(model.id)?.cancel()
-        activeJobs.remove(model.id)?.cancel()
-        scope.launch {
-            try {
-                val dir = modelDir(model)
-                dir.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
-            } catch (_: Throwable) {}
-            update(model.id, SherpaModelState(installed = isInstalled(model)))
+        val job = activeJobs[model.id]
+        job?.cancel()
+        if (job == null) {
+            scope.launch {
+                cleanupPartFiles(modelDir(model))
+                updateState(model.id, SherpaModelState(installed = isInstalled(model)))
+            }
         }
     }
 
     fun delete(model: SherpaModel) {
+        cancelledIds.add(model.id)
         activeCalls.remove(model.id)?.cancel()
-        activeJobs.remove(model.id)?.cancel()
+        val job = activeJobs.remove(model.id)
+        job?.cancel()
         scope.launch {
+            try { job?.join() } catch (_: Throwable) {}
             try { modelDir(model).deleteRecursively() } catch (_: Throwable) {}
-            update(model.id, SherpaModelState(installed = false))
+            updateState(model.id, SherpaModelState(installed = false))
         }
+    }
+
+    private fun cleanupPartFiles(dir: File) {
+        try {
+            dir.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+        } catch (_: Throwable) {}
     }
 
     private fun hasEnoughDiskSpace(dir: File, requiredBytes: Long): Boolean {
@@ -239,8 +297,8 @@ class SherpaModelStore(context: Context) {
         }
     }
 
-    private fun update(id: String, state: SherpaModelState) {
-        mutableState.value = mutableState.value + (id to state)
+    private fun updateState(id: String, state: SherpaModelState) {
+        mutableState.update { it + (id to state) }
     }
 
     companion object {

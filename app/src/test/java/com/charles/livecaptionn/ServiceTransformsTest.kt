@@ -272,4 +272,34 @@ class ServiceTransformsTest {
         )
         assertEquals("Chào buổi sáng mọi người", overlayDisplayTranscriptText(state))
     }
+
+    @Test
+    fun overlayDisplayTranscriptText_usesClausePreviewOnSentenceTwoAndSyncsOriginal() {
+        val state = CaptionRuntimeState(
+            originalText = "Now let us talk about the next topic",
+            translatedText = "Chào buổi sáng",
+            previewTranslatedText = "Bây giờ hãy nói về chủ đề tiếp theo",
+            transcriptLines = listOf(
+                CaptionRuntimeLine(id = 1L, originalText = "Good morning", translatedText = "Chào buổi sáng", isFinal = true),
+                CaptionRuntimeLine(id = 2L, originalText = "Now let us talk about the next topic", isFinal = false)
+            )
+        )
+        assertEquals("Bây giờ hãy nói về chủ đề tiếp theo", overlayDisplayTranscriptText(state))
+        assertEquals("Now let us talk about the next topic", overlayDisplayOriginalText(state))
+    }
+
+    @Test
+    fun overlayDisplayTranscriptText_holdsFinalCueOnceLatestLineFinalizes() {
+        val state = CaptionRuntimeState(
+            originalText = "Now let us talk about the next topic",
+            translatedText = "Chào buổi sáng",
+            previewTranslatedText = "stale preview",
+            transcriptLines = listOf(
+                CaptionRuntimeLine(id = 1L, originalText = "Good morning", translatedText = "Chào buổi sáng", isFinal = true),
+                CaptionRuntimeLine(id = 2L, originalText = "Now let us talk about the next topic", isFinal = true)
+            )
+        )
+        assertEquals("Chào buổi sáng", overlayDisplayTranscriptText(state))
+        assertEquals("Good morning", overlayDisplayOriginalText(state))
+    }
 }

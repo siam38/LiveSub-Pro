@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.charles.livecaptionn.settings.AudioSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,14 +29,14 @@ import kotlin.math.abs
 
 /**
  * Continuous, low-latency speech-to-text engine backed by a live
- * [SherpaStreamingSession]. Reads 16kHz mono PCM from either the mic or
- * MediaProjection system-audio capture and feeds ~100ms chunks straight into
- * Vosk, emitting partial results as they evolve and final segments on
- * silence boundaries.
+ * [SherpaStreamingSession]. Reads 16 kHz mono PCM16 directly into a reusable
+ * [ShortArray] from either the mic or MediaProjection system-audio capture
+ * and feeds ~100 ms chunks straight into Sherpa-ONNX, emitting partial results
+ * as they evolve and final segments on silence/max-length boundaries.
  *
- * This replaces the old batch SystemAudioEngine, which accumulated 2-6s
- * windows and created a fresh Recognizer per chunk, throwing away streaming
- * state and making captions feel laggy and incoherent.
+ * Threading invariant: [captureLoop] is the SOLE owner of native [StreamingSttSession]
+ * calls (`feedShorts`, `resetStream`, `finish`, `close`) and `AudioRecord.release()`,
+ * guaranteeing zero JNI use-after-free races on stop.
  */
 class StreamingSttEngine(
     private val context: Context,
@@ -45,93 +46,144 @@ class StreamingSttEngine(
     private val sttClient: StreamingSttClient,
     private val scope: CoroutineScope,
     private val onResult: (SpeechResult) -> Unit,
-    private val onError: (String?) -> Unit = {}
+    private val onError: (String?) -> Unit = {},
+    private val ownsProjection: Boolean = true
 ) : SpeechEngine {
 
     private val statusMutable = MutableStateFlow(RecognitionStatus.IDLE)
     val status: StateFlow<RecognitionStatus> = statusMutable
 
-    private var audioRecord: AudioRecord? = null
-    private var captureJob: Job? = null
-    private var session: StreamingSttSession? = null
-    private var projectionCallback: MediaProjection.Callback? = null
+    @Volatile private var audioRecord: AudioRecord? = null
+    @Volatile private var startJob: Job? = null
+    @Volatile private var captureJob: Job? = null
+    @Volatile private var projectionCallback: MediaProjection.Callback? = null
 
     @Volatile private var running = false
     @Volatile private var paused = false
+    @Volatile private var needsStreamReset = false
+    @Volatile private var hasActiveError = false
+    @Volatile private var terminalStatus: RecognitionStatus = RecognitionStatus.IDLE
 
     override fun start() {
         if (running) return
         running = true
         paused = false
-        scope.launch(Dispatchers.IO) { startInternal() }
+        needsStreamReset = false
+        terminalStatus = RecognitionStatus.IDLE
+        startJob = scope.launch(Dispatchers.IO) { startInternal() }
     }
 
     override fun stop() {
+        stopInternal(RecognitionStatus.IDLE)
+    }
+
+    override suspend fun stopAndJoin() {
+        stopInternal(RecognitionStatus.IDLE)
+        val sJob = startJob
+        val cJob = captureJob
+        startJob = null
+        captureJob = null
+        try { sJob?.join() } catch (_: Throwable) {}
+        try { cJob?.join() } catch (_: Throwable) {}
+    }
+
+    private fun stopInternal(finalStatus: RecognitionStatus) {
+        terminalStatus = finalStatus
         running = false
         paused = false
-        captureJob?.cancel()
-        captureJob = null
+        // Unblock any blocking AudioRecord.read() first; captureLoop's finally block
+        // will cleanly flush/close the native Sherpa session and release AudioRecord.
         try { audioRecord?.stop() } catch (_: Throwable) {}
-        try { audioRecord?.release() } catch (_: Throwable) {}
-        audioRecord = null
-        session?.finish()?.let { remainder ->
-            if (remainder.isNotBlank()) onResult(SpeechResult(remainder, isFinal = true))
+        startJob?.cancel()
+        captureJob?.cancel()
+        if (ownsProjection && audioSource == AudioSource.SYSTEM) {
+            releaseProjection()
         }
-        session?.close()
-        session = null
-        if (audioSource == AudioSource.SYSTEM) {
-            try {
-                projectionCallback?.let { cb -> mediaProjection?.unregisterCallback(cb) }
-            } catch (_: Throwable) {}
-            projectionCallback = null
-            try { mediaProjection?.stop() } catch (_: Throwable) {}
-        }
-        statusMutable.value = RecognitionStatus.IDLE
+        statusMutable.value = finalStatus
     }
 
     override fun pause() {
+        if (!running || paused) return
         paused = true
+        needsStreamReset = true
+        try { audioRecord?.stop() } catch (_: Throwable) {}
         statusMutable.value = RecognitionStatus.PAUSED
     }
 
     override fun resume() {
-        if (!running) return
+        if (!running || !paused) return
         paused = false
+        try {
+            val rec = audioRecord
+            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED &&
+                rec.recordingState != AudioRecord.RECORDSTATE_RECORDING
+            ) {
+                rec.startRecording()
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to restart AudioRecord on resume", t)
+        }
         statusMutable.value = RecognitionStatus.LISTENING
     }
 
+    private fun reportError(msg: String?) {
+        if (msg == null) {
+            if (hasActiveError) {
+                hasActiveError = false
+                onError(null)
+            }
+        } else {
+            hasActiveError = true
+            onError(msg)
+        }
+    }
+
+    private fun releaseProjection() {
+        val cb = projectionCallback
+        projectionCallback = null
+        if (cb != null) {
+            try { mediaProjection?.unregisterCallback(cb) } catch (_: Throwable) {}
+        }
+        try { mediaProjection?.stop() } catch (_: Throwable) {}
+    }
+
     private suspend fun startInternal() {
-        val localSession = sttClient.openSession(languageCode, SAMPLE_RATE)
+        val localSession = try {
+            sttClient.openSession(languageCode, SAMPLE_RATE)
+        } catch (ce: CancellationException) {
+            running = false
+            throw ce
+        }
+
+        // If stop() was called while Sherpa was loading (~1-3s), close immediately.
+        if (!running) {
+            localSession?.close()
+            return
+        }
+
         if (localSession == null) {
-            onError(
+            reportError(
                 "No on-device model installed for '$languageCode'. " +
-                    "Open the language picker to download one."
+                    "Open the Models tab to download one."
             )
             statusMutable.value = RecognitionStatus.ERROR
             running = false
             return
         }
-        session = localSession
 
-        // Android 14+ requires a registered callback on the projection
-        // before any capture starts, or AudioRecord never records.
-        if (audioSource == AudioSource.SYSTEM && mediaProjection != null) {
+        if (ownsProjection && audioSource == AudioSource.SYSTEM && mediaProjection != null) {
             val cb = object : MediaProjection.Callback() {
                 override fun onStop() {
                     if (running) {
                         Log.w(TAG, "MediaProjection stopped externally")
-                        onError("System audio capture ended. Tap Start to resume.")
-                        statusMutable.value = RecognitionStatus.ERROR
-                        stop()
+                        reportError("System audio capture ended. Tap Start to resume.")
+                        stopInternal(RecognitionStatus.ERROR)
                     }
                 }
             }
             projectionCallback = cb
             try {
-                mediaProjection.registerCallback(
-                    cb,
-                    Handler(Looper.getMainLooper())
-                )
+                mediaProjection.registerCallback(cb, Handler(Looper.getMainLooper()))
             } catch (_: Throwable) {}
         }
 
@@ -139,137 +191,183 @@ class StreamingSttEngine(
             buildAudioRecord()
         } catch (t: Throwable) {
             Log.e(TAG, "buildAudioRecord failed", t)
-            onError("Audio capture failed: ${t.message ?: t::class.java.simpleName}")
+            reportError("Audio capture failed: ${t.message ?: t::class.java.simpleName}")
             statusMutable.value = RecognitionStatus.ERROR
-            session?.close(); session = null
+            localSession.close()
+            if (ownsProjection && audioSource == AudioSource.SYSTEM) releaseProjection()
             running = false
             return
         }
 
         if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
-            onError(
-                if (audioSource == AudioSource.SYSTEM)
-                    "System audio capture failed to initialize"
-                else
-                    "Microphone capture failed to initialize"
-            )
+            if (!hasActiveError) {
+                reportError(
+                    if (audioSource == AudioSource.SYSTEM)
+                        "System audio capture failed to initialize"
+                    else
+                        "Microphone capture failed to initialize"
+                )
+            }
             statusMutable.value = RecognitionStatus.ERROR
-            record?.release()
-            session?.close(); session = null
+            try { record?.release() } catch (_: Throwable) {}
+            localSession.close()
+            if (ownsProjection && audioSource == AudioSource.SYSTEM) releaseProjection()
             running = false
             return
         }
+
+        if (!running) {
+            try { record.release() } catch (_: Throwable) {}
+            localSession.close()
+            return
+        }
+
         audioRecord = record
 
         try {
             record.startRecording()
         } catch (t: Throwable) {
             Log.e(TAG, "startRecording failed", t)
-            onError("Audio capture failed to start: ${t.message ?: t::class.java.simpleName}")
+            reportError("Audio capture failed to start: ${t.message ?: t::class.java.simpleName}")
             statusMutable.value = RecognitionStatus.ERROR
-            record.release()
+            try { record.release() } catch (_: Throwable) {}
             audioRecord = null
-            session?.close(); session = null
+            localSession.close()
+            if (ownsProjection && audioSource == AudioSource.SYSTEM) releaseProjection()
             running = false
             return
         }
 
         if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            onError("Audio capture did not start")
+            reportError("Audio capture did not start")
             statusMutable.value = RecognitionStatus.ERROR
-            record.release()
+            try { record.release() } catch (_: Throwable) {}
             audioRecord = null
-            session?.close(); session = null
+            localSession.close()
+            if (ownsProjection && audioSource == AudioSource.SYSTEM) releaseProjection()
             running = false
             return
         }
 
         statusMutable.value = RecognitionStatus.LISTENING
-        onError(null)
+        reportError(null)
 
-        captureJob = scope.launch(Dispatchers.Default) { captureLoop(record) }
+        captureJob = scope.launch(Dispatchers.Default) { captureLoop(record, localSession) }
     }
 
-    private suspend fun captureLoop(record: AudioRecord) {
-        val buffer = ByteArray(CHUNK_BYTES)
+    private suspend fun CoroutineScope.captureLoop(record: AudioRecord, localSession: StreamingSttSession) {
+        val shortBuffer = ShortArray(CHUNK_SAMPLES)
         var silentChunkStreak = 0
         var lastEmittedPartial = ""
         var sawAnyAudioEver = false
         var lastSpeechAtMs = 0L
 
-        while (scope.isActive && running) {
-            if (paused) {
-                delay(120)
-                continue
-            }
-
-            val read = try {
-                record.read(buffer, 0, buffer.size)
-            } catch (t: Throwable) {
-                Log.w(TAG, "AudioRecord.read threw", t)
-                onError("Audio capture read failed")
-                statusMutable.value = RecognitionStatus.ERROR
-                delay(500)
-                continue
-            }
-
-            if (read <= 0) {
-                // read == 0 is transient on some devices; anything negative is fatal-ish.
-                if (read < 0) {
-                    Log.w(TAG, "AudioRecord.read returned $read")
+        try {
+            while (isActive && running) {
+                if (paused) {
                     delay(100)
+                    continue
                 }
-                continue
-            }
 
-            val avgAbs = averageAbsAmplitude(buffer, read)
-            val isSilent = avgAbs < SILENCE_AVERAGE_ABS_THRESHOLD
-
-            if (isSilent) {
-                silentChunkStreak += 1
-                // For system audio, flag when we've been silent for a long time so the
-                // user knows nothing is actually playing.
-                if (audioSource == AudioSource.SYSTEM &&
-                    !sawAnyAudioEver &&
-                    silentChunkStreak >= SILENT_CHUNKS_BEFORE_SYSTEM_HINT
-                ) {
-                    onError(NO_CAPTURABLE_AUDIO_MESSAGE)
-                }
-            } else {
-                silentChunkStreak = 0
-                sawAnyAudioEver = true
-                lastSpeechAtMs = SystemClock.elapsedRealtime()
-                onError(null)
-            }
-
-            val localSession = session ?: break
-            val result = localSession.feed(buffer, read)
-
-            if (result.accepted) {
-                // Vosk hit a silence/segment boundary and emitted a finalized chunk.
-                if (result.text.isNotBlank()) {
-                    onResult(
-                        SpeechResult(
-                            result.text,
-                            isFinal = true,
-                            segmentEndMs = lastSpeechAtMs.takeIf { it > 0 }
-                        )
-                    )
+                if (needsStreamReset) {
+                    needsStreamReset = false
+                    localSession.resetStream()
                     lastEmittedPartial = ""
                 }
-            } else if (result.text.isNotBlank() && result.text != lastEmittedPartial) {
-                // Live partial — drives the "words appearing as you speak" overlay.
-                onResult(SpeechResult(result.text, isFinal = false))
-                lastEmittedPartial = result.text
-            }
 
-            if (!paused && running) {
-                statusMutable.value = RecognitionStatus.LISTENING
+                val read = try {
+                    record.read(shortBuffer, 0, shortBuffer.size)
+                } catch (t: Throwable) {
+                    if (!running) break
+                    Log.w(TAG, "AudioRecord.read threw", t)
+                    reportError("Audio capture read failed")
+                    statusMutable.value = RecognitionStatus.ERROR
+                    delay(400)
+                    continue
+                }
+
+                if (!running) break
+                if (paused) continue
+
+                if (read <= 0) {
+                    if (read < 0) {
+                        Log.w(TAG, "AudioRecord.read returned $read")
+                        delay(100)
+                    }
+                    continue
+                }
+
+                val avgAbs = averageAbsAmplitude(shortBuffer, read)
+                val isSilentRaw = avgAbs < SILENCE_AVERAGE_ABS_THRESHOLD
+
+                val result = localSession.feedShorts(shortBuffer, read)
+                val conditionedRms = (localSession as? SherpaStreamingSession)?.lastConditionedRms ?: 0f
+                val isSilent = isSilentRaw && conditionedRms < CONDITIONED_SILENCE_RMS && result.text.isBlank()
+
+                if (isSilent) {
+                    silentChunkStreak += 1
+                    if (audioSource == AudioSource.SYSTEM &&
+                        !sawAnyAudioEver &&
+                        silentChunkStreak >= SILENT_CHUNKS_BEFORE_SYSTEM_HINT
+                    ) {
+                        reportError(NO_CAPTURABLE_AUDIO_MESSAGE)
+                    }
+                } else {
+                    silentChunkStreak = 0
+                    sawAnyAudioEver = true
+                    lastSpeechAtMs = SystemClock.elapsedRealtime()
+                    reportError(null)
+                }
+
+                if (result.accepted) {
+                    // Sherpa hit a silence/max-segment boundary and emitted a finalized cue.
+                    if (result.text.isNotBlank()) {
+                        onResult(
+                            SpeechResult(
+                                result.text,
+                                isFinal = true,
+                                segmentEndMs = lastSpeechAtMs.takeIf { it > 0 }
+                            )
+                        )
+                        lastEmittedPartial = ""
+                    }
+                } else if (result.text.isNotBlank() && result.text != lastEmittedPartial) {
+                    onResult(SpeechResult(result.text, isFinal = false))
+                    lastEmittedPartial = result.text
+                }
+
+                if (!paused && running && statusMutable.value != RecognitionStatus.LISTENING) {
+                    statusMutable.value = RecognitionStatus.LISTENING
+                }
             }
+        } finally {
+            // Single-owner teardown: flush remainder, close native OnlineStream, release AudioRecord.
+            try {
+                if (terminalStatus == RecognitionStatus.IDLE) {
+                    val remainder = localSession.finish()
+                    if (remainder.isNotBlank()) {
+                        onResult(SpeechResult(remainder, isFinal = true))
+                    }
+                }
+            } catch (_: Throwable) {}
+            try { localSession.close() } catch (_: Throwable) {}
+            try { record.stop() } catch (_: Throwable) {}
+            try { record.release() } catch (_: Throwable) {}
+            if (audioRecord === record) {
+                audioRecord = null
+            }
+            statusMutable.value = terminalStatus
         }
     }
 
     private fun buildAudioRecord(): AudioRecord? {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            reportError("Microphone permission is required for audio capture. Allow it and try again.")
+            return null
+        }
+
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(SAMPLE_RATE)
@@ -285,12 +383,12 @@ class StreamingSttEngine(
         return when (audioSource) {
             AudioSource.SYSTEM -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                    onError("System audio capture requires Android 10 (API 29) or newer. Please switch to Microphone mode.")
+                    reportError("System audio capture requires Android 10 (API 29) or newer. Please switch to Microphone mode.")
                     return null
                 }
                 val projection = mediaProjection
                     ?: run {
-                        onError("MediaProjection not available for system audio")
+                        reportError("MediaProjection not available for system audio")
                         return null
                     }
                 val config = AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -305,12 +403,6 @@ class StreamingSttEngine(
                     .build()
             }
             AudioSource.MIC -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
-                    onError("Microphone permission not granted. Allow microphone access and try again.")
-                    return null
-                }
                 AudioRecord.Builder()
                     .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                     .setAudioFormat(format)
@@ -323,27 +415,23 @@ class StreamingSttEngine(
     companion object {
         private const val TAG = "StreamingSttEngine"
         private const val SAMPLE_RATE = 16_000
-        /** ~100ms at 16kHz mono 16-bit = 3200 bytes. Small chunks = live partials. */
-        private const val CHUNK_BYTES = 3200
-        private const val SILENCE_AVERAGE_ABS_THRESHOLD = 120
+        /** ~100 ms at 16 kHz mono 16-bit = 1600 samples (3200 bytes). */
+        private const val CHUNK_SAMPLES = 1600
+        private const val CHUNK_BYTES = CHUNK_SAMPLES * 2
+        private const val SILENCE_AVERAGE_ABS_THRESHOLD = 90
+        private const val CONDITIONED_SILENCE_RMS = 0.008f
         private const val SILENT_CHUNKS_BEFORE_SYSTEM_HINT = 30 // ~3s of silence
         private const val NO_CAPTURABLE_AUDIO_MESSAGE =
             "No capturable system audio yet. Play unmuted media in an app that allows audio capture."
 
-        private fun averageAbsAmplitude(pcmData: ByteArray, length: Int): Int {
+        internal fun averageAbsAmplitude(pcmSamples: ShortArray, count: Int): Int {
+            val end = minOf(count, pcmSamples.size)
+            if (end <= 0) return 0
             var sum = 0L
-            var samples = 0
-            var i = 0
-            val end = minOf(length, pcmData.size) - 1
-            while (i < end) {
-                val low = pcmData[i].toInt() and 0xFF
-                val high = pcmData[i + 1].toInt()
-                val sample = (high shl 8) or low
-                sum += abs(sample)
-                samples += 1
-                i += 2
+            for (i in 0 until end) {
+                sum += abs(pcmSamples[i].toInt())
             }
-            return if (samples == 0) 0 else (sum / samples).toInt()
+            return (sum / end).toInt()
         }
     }
 }

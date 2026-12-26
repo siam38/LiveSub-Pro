@@ -76,9 +76,7 @@ fun FeatureToolsCard(
         glossaryItems = glossary.list()
     }
 
-    val isReady = overlayPermissionGranted &&
-        (settings.audioSource.name == "SYSTEM" || micPermissionGranted) &&
-        modelReady
+    val isReady = overlayPermissionGranted && micPermissionGranted && modelReady
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -324,7 +322,9 @@ fun FeatureToolsCard(
                     enabled = presetName.isNotBlank(),
                     onClick = {
                         val trimmedName = presetName.trim()
+                        val existingId = profileItems.firstOrNull { it.name == trimmedName }?.id
                         val profile = CaptionProfile(
+                            id = existingId ?: com.charles.livecaptionn.data.newTranscriptId(),
                             name = trimmedName,
                             sourceLanguage = settings.sourceLanguageCode,
                             targetLanguage = settings.targetLanguageCode,
@@ -333,7 +333,7 @@ fun FeatureToolsCard(
                             proOnly = false
                         )
                         scope.launch { profiles.save(profile) }
-                        profileItems = profileItems.filterNot { it.name == profile.name } + profile
+                        profileItems = profileItems.filterNot { it.id == profile.id } + profile
                         showPresetDialog = false
                     }
                 ) { Text(t["Save"]) }

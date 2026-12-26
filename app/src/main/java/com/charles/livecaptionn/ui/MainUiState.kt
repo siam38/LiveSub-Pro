@@ -1,15 +1,16 @@
 package com.charles.livecaptionn.ui
 
+import com.charles.livecaptionn.compatibility.DeviceSpecs
 import com.charles.livecaptionn.service.CaptionRuntimeState
 import com.charles.livecaptionn.settings.CaptionSettings
 import com.charles.livecaptionn.settings.Language
+import com.charles.livecaptionn.settings.SttBackend
 import com.charles.livecaptionn.settings.TranslationBackend
 import com.charles.livecaptionn.speech.SherpaModel
 import com.charles.livecaptionn.speech.SherpaModelCatalog
 import com.charles.livecaptionn.speech.SherpaModelState
 import com.charles.livecaptionn.translation.MlKitLanguages
 import com.charles.livecaptionn.ui.l10n.UiLocalizationRepository.UiLocalizationStage
-import com.charles.livecaptionn.compatibility.DeviceSpecs
 import com.charles.livecaptionn.update.UpdateInfo
 
 data class MainUiState(
@@ -27,9 +28,7 @@ data class MainUiState(
     /** Recommended Sherpa model for the source language (what setup offers to download). */
     val sherpaNeededModel: SherpaModel? = null,
     val availableUpdate: UpdateInfo? = null,
-    /** True when the running APK was installed from the Google Play Store. Used
-     *  to warn Play Store users before they grab a (potentially unstable)
-     *  GitHub release that would break Play auto-update. */
+    /** True when the running APK was installed from the Google Play Store. */
     val installedFromPlayStore: Boolean = false,
     /** Interface language (e.g. "es", "zh") for the app's own menus/text. */
     val uiLanguageCode: String = "en",
@@ -50,18 +49,13 @@ data class MainUiState(
     /** Whether the in-app tutorial screen is open. */
     val showTutorial: Boolean = false
 ) {
-    /** Languages the user is allowed to pick as the speech source, given the
-     *  current STT backend. */
+    /** Languages the user is allowed to pick as the speech source, given the current STT backend. */
     val availableSourceLanguages: List<Language>
         get() = when (settings.sttBackend) {
-            // Sherpa serves both mic and system audio, but only for languages
-            // that have a downloadable model in the catalog.
-            com.charles.livecaptionn.settings.SttBackend.LOCAL_SHERPA ->
+            SttBackend.LOCAL_SHERPA ->
                 SherpaModelCatalog.LANGUAGES.map { (code, name) -> Language(code, name) }
-            // Remote Whisper (system audio) and AndroidSpeechRecognizer
-            // (mic) can in principle handle any locale the translation
-            // engine supports.
-            com.charles.livecaptionn.settings.SttBackend.REMOTE_WHISPER ->
+            SttBackend.REMOTE_WHISPER,
+            SttBackend.ANDROID_BUILT_IN ->
                 translationLanguages()
         }
 

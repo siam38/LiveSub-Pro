@@ -2,24 +2,27 @@ package com.charles.livecaptionn.speech
 
 /**
  * Cleans and stabilizes streaming transducer hypotheses:
- * - Suppresses acoustic repetition loops (consecutive 1..3 word n-grams or repeated CJK runs).
- * - Stabilizes partial tokens to avoid single-frame trailing jitter.
- * - Detects natural clause boundaries during long utterances so early preview translations
- *   can be dispatched without waiting up to 7 seconds for a final silence endpoint.
+ * - Suppresses acoustic repetition loops (consecutive 1..3 word n-grams, repeated CJK chars,
+ *   and repeated 2..4 char CJK phrases).
+ * - Suppresses single-frame 1..2 char trailing-drop jitter by holding the prior hypothesis
+ *   for one confirmation frame before accepting a retraction.
+ * - Detects natural clause boundaries, growth milestones, or substantial revisions during
+ *   long utterances so early preview translations can be dispatched promptly.
  */
 class PartialHypothesisStabilizer(
     private val earlyTranslateIntervalMs: Long = 950L,
     private val minCharsForEarlyTranslate: Int = 14,
     private val minDeltaCharsForNextPreview: Int = 10
 ) {
-    private var previousRawPartial: String = ""
     private var lastStablePartial: String = ""
+    private var pendingDropCandidate: String? = null
     private var lastPreviewTranslatedText: String = ""
     private var lastPreviewTranslateTimeMs: Long = 0L
 
+    @Synchronized
     fun resetUtterance() {
-        previousRawPartial = ""
         lastStablePartial = ""
+        pendingDropCandidate = null
         lastPreviewTranslatedText = ""
         lastPreviewTranslateTimeMs = 0L
     }
@@ -27,6 +30,7 @@ class PartialHypothesisStabilizer(
     /**
      * Cleans a final transcript segment (collapses repetition loops and whitespace).
      */
+    @Synchronized
     fun cleanFinal(rawText: String): String {
         val cleaned = collapseRepetitionLoops(normalizeWhitespace(rawText))
         resetUtterance()
@@ -36,34 +40,43 @@ class PartialHypothesisStabilizer(
     /**
      * Stabilizes an incremental partial hypothesis.
      */
+    @Synchronized
     fun stabilizePartial(rawText: String): String {
         val normalized = collapseRepetitionLoops(normalizeWhitespace(rawText))
         if (normalized.isEmpty()) return ""
 
-        // If the previous partial was longer and only the last 1-2 characters flickered,
-        // prefer the common prefix if the new partial shortened by just 1 char due to frame noise.
-        val prev = previousRawPartial
-        previousRawPartial = normalized
+        val prev = lastStablePartial
+        if (prev.isNotEmpty() && normalized != prev) {
+            val lcp = longestCommonPrefix(prev, normalized)
+            val isSmallTrailingDrop =
+                normalized.length < prev.length &&
+                    prev.length - normalized.length <= 2 &&
+                    lcp.length >= 6 &&
+                    prev.startsWith(normalized)
 
-        val candidate = if (prev.isNotEmpty() && normalized != prev) {
-            val lcp = longestCommonPrefix(prev, normalized).trimEnd()
-            if (lcp.length >= 6 && prev.length - lcp.length <= 2 && normalized.length < prev.length) {
-                lcp
-            } else {
-                normalized
+            if (isSmallTrailingDrop) {
+                // Hold the slightly longer previous hypothesis for 1 frame so transient
+                // 1-2 char frame-edge drops don't visibly flicker backwards.
+                if (pendingDropCandidate == normalized) {
+                    pendingDropCandidate = null
+                    lastStablePartial = normalized
+                    return normalized
+                }
+                pendingDropCandidate = normalized
+                return prev
             }
-        } else {
-            normalized
         }
 
-        lastStablePartial = candidate
-        return candidate
+        pendingDropCandidate = null
+        lastStablePartial = normalized
+        return normalized
     }
 
     /**
-     * Determines whether an in-progress partial utterance has reached a meaningful clause
-     * or length milestone that merits a debounced preview translation.
+     * Determines whether an in-progress partial utterance has reached a meaningful clause,
+     * length milestone, or substantial revision that merits a debounced preview translation.
      */
+    @Synchronized
     fun shouldDispatchEarlyTranslation(stabilizedPartial: String, nowMs: Long): Boolean {
         val text = stabilizedPartial.trim()
         if (text.isEmpty() || text == lastPreviewTranslatedText) return false
@@ -76,12 +89,18 @@ class PartialHypothesisStabilizer(
         val wordCount = countSemanticUnits(text)
         val endsAtClause = CLAUSE_DELIMITERS.any { text.endsWith(it) }
         val deltaChars = text.length - lastPreviewTranslatedText.length
+        val revisedSubstantially = if (lastPreviewTranslatedText.isNotEmpty()) {
+            val lcpLen = longestCommonPrefix(lastPreviewTranslatedText, text).length
+            lcpLen < (lastPreviewTranslatedText.length * 0.65f) && wordCount >= 3
+        } else {
+            false
+        }
 
         val meetsInitialThreshold = lastPreviewTranslatedText.isEmpty() &&
             (wordCount >= 4 || text.length >= minCharsForEarlyTranslate || (endsAtClause && wordCount >= 2))
 
         val meetsIncrementalThreshold = lastPreviewTranslatedText.isNotEmpty() &&
-            (deltaChars >= minDeltaCharsForNextPreview || (endsAtClause && deltaChars >= 4))
+            (deltaChars >= minDeltaCharsForNextPreview || (endsAtClause && deltaChars >= 4) || revisedSubstantially)
 
         if (meetsInitialThreshold || meetsIncrementalThreshold) {
             lastPreviewTranslatedText = text
@@ -95,16 +114,23 @@ class PartialHypothesisStabilizer(
         private val MULTI_SPACE_REGEX = Regex("\\s+")
         // Collapses 3+ identical consecutive words: "the the the" -> "the"
         private val REPEATED_WORD_REGEX = Regex(
-            pattern = "\\b(\\p{L}+)(?:\\s+\\1){2,}\\b",
+            pattern = "(?<!\\p{L})(\\p{L}+)(?:\\s+\\1){2,}(?!\\p{L})",
             options = setOf(RegexOption.IGNORE_CASE)
         )
         // Collapses 3+ identical consecutive 2-word phrases: "thank you thank you thank you" -> "thank you"
         private val REPEATED_BIGRAM_REGEX = Regex(
-            pattern = "\\b(\\p{L}+\\s+\\p{L}+)(?:\\s+\\1){2,}\\b",
+            pattern = "(?<!\\p{L})(\\p{L}+\\s+\\p{L}+)(?:\\s+\\1){2,}(?!\\p{L})",
             options = setOf(RegexOption.IGNORE_CASE)
         )
-        // Collapses 4+ identical consecutive CJK/non-space characters: "啊啊啊啊" -> "啊"
+        // Collapses 3+ identical consecutive 3-word phrases: "going to the going to the going to the" -> "going to the"
+        private val REPEATED_TRIGRAM_REGEX = Regex(
+            pattern = "(?<!\\p{L})(\\p{L}+\\s+\\p{L}+\\s+\\p{L}+)(?:\\s+\\1){2,}(?!\\p{L})",
+            options = setOf(RegexOption.IGNORE_CASE)
+        )
+        // Collapses 4+ identical consecutive CJK characters: "啊啊啊啊" -> "啊"
         private val REPEATED_CHAR_REGEX = Regex("([\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}])\\1{3,}")
+        // Collapses 3+ identical consecutive 2..4 char CJK phrases: "我觉得我觉得我觉得" -> "我觉得"
+        private val REPEATED_CJK_PHRASE_REGEX = Regex("([\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]{2,4})\\1{2,}")
 
         private val CLAUSE_DELIMITERS = charArrayOf(
             ',', ';', ':', '.', '?', '!', '，', '。', '？', '！', '、', '；'
@@ -118,6 +144,8 @@ class PartialHypothesisStabilizer(
             if (input.length < 4) return input
             var out = input
             out = REPEATED_CHAR_REGEX.replace(out, "$1")
+            out = REPEATED_CJK_PHRASE_REGEX.replace(out, "$1")
+            out = REPEATED_TRIGRAM_REGEX.replace(out, "$1")
             out = REPEATED_BIGRAM_REGEX.replace(out, "$1")
             out = REPEATED_WORD_REGEX.replace(out, "$1")
             return out.trim()
@@ -152,4 +180,3 @@ class PartialHypothesisStabilizer(
         )
     }
 }
-

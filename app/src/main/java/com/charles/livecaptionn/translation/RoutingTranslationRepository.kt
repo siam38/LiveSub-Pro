@@ -10,9 +10,6 @@ class RoutingTranslationRepository(
     private val libre: TranslationRepository
 ) : TranslationRepository {
 
-    private var cachedBackend: TranslationBackend? = null
-    private var cachedDelegate: TranslationRepository? = null
-
     override suspend fun translate(
         text: String,
         sourceCode: String,
@@ -24,19 +21,11 @@ class RoutingTranslationRepository(
         activeDelegate().prewarm(sourceCode, targetCode)
     }
 
-    private suspend fun activeDelegate(): TranslationRepository {
-        val backend = settingsRepository.settingsFlow.first().translationBackend
-        if (cachedBackend == backend && cachedDelegate != null) {
-            return cachedDelegate!!
-        }
-        val delegate = when (backend) {
+    private suspend fun activeDelegate(): TranslationRepository =
+        when (settingsRepository.settingsFlow.first().translationBackend) {
             TranslationBackend.ML_KIT -> mlKit
             TranslationBackend.LIBRE_TRANSLATE -> libre
         }
-        cachedBackend = backend
-        cachedDelegate = delegate
-        return delegate
-    }
 
     override fun close() {
         mlKit.close()
