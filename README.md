@@ -10,60 +10,25 @@ Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [Live
 [![Platform](https://img.shields.io/badge/platform-Android%209.0%2B%20(System%20Audio%2010%2B)-131822)](#requirements)
 [![Kotlin](https://img.shields.io/github/languages/top/siam38/LiveSub-Pro?color=7f52ff)](https://github.com/siam38/LiveSub-Pro)
 [![Sherpa-ONNX](https://img.shields.io/badge/Sherpa--ONNX-2.0.1-0f766e)](https://github.com/k2-fsa/sherpa-onnx)
-[![APK size](https://img.shields.io/badge/APK-~128%20MB-334155)](https://github.com/siam38/LiveSub-Pro/releases/latest)
+[![APK size](https://img.shields.io/badge/APK-~53%20MB-334155)](https://github.com/siam38/LiveSub-Pro/releases/latest)
 
-Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) streaming models, translated on-device with Google ML Kit, and presented in a responsive subtitle dock — with no account, no subscription, and no ads.
-
----
-
-## Screenshots
-
-### Live
-
-<img src="docs/screenshots/live.jpg" width="300" alt="Live tab">
-
-Start/stop, subtitle preview and a live dashboard: app RAM, device RAM free, CPU and subtitle latency, 112 ms in this shot. That latency is the overall one, from the end of the spoken line to the translated subtitle on screen.
-
-### Overlay
-
-<img src="docs/screenshots/overlay.jpg" width="300" alt="Overlay tab">
-
-Text size, opacity, themes and fonts for the floating subtitles, with a live preview.
-
-### Models
-
-<img src="docs/screenshots/models.jpg" width="300" alt="Models tab">
-
-System Audio or Mic, Sherpa on-device or Remote, and you only download the language models you need.
-
-### Over a video
-
-<img src="docs/screenshots/video-subtitles.jpg" width="100%" alt="Floating subtitle over a video">
-
-Left alone, the floating box is just the translated line over your video. Nothing else on screen.
-
-<img src="docs/screenshots/video-controls.jpg" width="100%" alt="Floating box controls and stats">
-
-Tap the box and the controls appear: language pair, pause, minimise, close. Under them, a small live stats line: latency (77 ms in this shot), CPU, app RAM and free device memory.
+Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) streaming models, translated on-device with Google ML Kit, and presented in a responsive broadcast subtitle dock — with no account, no subscription, no analytics, and no ads.
 
 ---
 
 ## Key Highlights
 
-- **Zero-Blackout Cinema Subtitles** — Displays stabilized cues in a bottom dock with optional bilingual original lines, progressive clause-boundary preview translation for long utterances, and instant pass-through for same-language live captioning.
-- **Signal-Conditioned Audio Capture** — Supports both **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture, processed through a real-time DC-offset filter and envelope-tracked Adaptive Gain Control (AGC) to recover quiet media streams without clipping.
-- **Hypothesis Stabilization & Loop Suppression** — Automatically suppresses transducer repetition loops (consecutive word/bigram/CJK repeats during background music) and stabilizes frame-edge partial jitter.
-- **In-App Model Manager with Resume & Cancel** — Download only the language packs you need from HuggingFace with HTTP Range resumption, free-space verification, live MB progress, download cancellation, and one-tap deletion.
-- **On-Device Neural Translation** — Powered by Google ML Kit (~59 languages, fully offline after a one-time ~30 MB model download, including automatic Cantonese `yue → zh` normalization) or your own self-hosted LibreTranslate server.
-- **Studio Workspace UI** — Organized into 4 focused tabs (**Live**, **Overlay**, **Models**, **Tools**) with an interactive live overlay style preview, named presets, pre/post translation glossary with case-sensitivity, and searchable history with `.txt`, `.srt`, and `.json` export.
-- **Live Dashboard & In-Box Stats** — A dashboard on the Live tab shows App RAM, free device RAM, App CPU and overall subtitle latency live, next to a Supported / Limited / Unsupported device mark. Tap the floating box while you watch and the same stats run in a small line under its controls: latency, CPU, RAM and free memory, fitted inside the box.
-- **Properly Fast** — Transcription and translation run fully on-device, so a finished line is translated and on screen in well under a second. The latency number in the dashboard (and in the floating box when you tap it) is the honest end-to-end one: from the end of the spoken line to the translated subtitle showing.
+- **Broadcast-Grade Floating Subtitles with Auto-Fade Silence Clearing** — Subtitles smoothly fade out after a configurable silence timeout (`Off / 3s / 5s / 8s / 12s`) so quiet scenes never stay stuck on the last spoken sentence. Includes progressive clause-boundary previews on every utterance, borderless outline-only mode (`0%` opacity + text shadow), width/alignment/max-lines/corner-radius controls, bilingual stacking order, tap-to-reveal auto-hiding controls (`A-`/`A+`/`CC`/Recent scroll-back copy peek), and pass-through touch lock.
+- **Broadcast Studio UI & Dedicated Settings** — Organized into 4 clean workspaces (**Live**, **Overlay**, **Tools**, **Settings**) with Light/Dark/System themes, a live 16:9 cinema preview, custom presets, case-aware glossary, Quick Settings Tile (`QuickCaptionTileService`), and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports.
+- **Modern In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channel selection, formatted Markdown changelogs, live download speed/progress, SHA-256 package verification, and direct Android installer handoff.
+- **Signal-Conditioned Audio Capture & Configurable Sensitivity** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, sample-rate-invariant AGC, soft limiting, and configurable endpoint sensitivity (`Fast 0.35s` / `Balanced 0.50s` / `Accurate 0.85s`).
+- **On-Device & Self-Hosted Engines** — Supports **On-Device Sherpa-ONNX**, **Android Built-in**, and **Remote Whisper** speech recognition alongside **Google ML Kit** (~59 offline languages including Cantonese `yue → zh`) and **LibreTranslate** (with optional API key).
 
 ---
 
 ## On-Device Speech Models (Sherpa-ONNX 2.0.1)
 
-Models are downloaded on demand in-app from HuggingFace:
+Models are downloaded on demand in-app from HuggingFace into `noBackupFilesDir`:
 
 | Model ID | Display Name | Supported Languages | Size | Architecture |
 | :--- | :--- | :--- | :--- | :--- |
@@ -86,20 +51,20 @@ Models are downloaded on demand in-app from HuggingFace:
 AudioRecord (Mic / AudioPlaybackCapture 16 kHz Mono PCM16)
   │
   ▼
-AudioPreprocessor (High-pass DC-blocker + Adaptive RMS/Peak AGC + Soft Limiter)
+AudioPreprocessor (High-pass DC-blocker + Sample-Rate-Invariant AGC + Soft Limiter)
   │
   ▼
-Sherpa-ONNX 2.0.1 OnlineRecognizer (0.5s phrase pause / 7.0s max segment endpointing)
+Sherpa-ONNX 2.0.1 OnlineRecognizer (Configurable 0.35s / 0.50s / 0.85s endpointing)
   │
   ▼
-PartialHypothesisStabilizer (N-gram/CJK loop filter + Clause-boundary detector)
+PartialHypothesisStabilizer (1..3 word & CJK phrase loop filter + 1-frame jitter hold)
   │
   ▼
-CaptionForegroundService (Pre/Post Glossary + Same-language fast path + Clause preview)
+CaptionForegroundService (Ordered final channel + Conflated clause preview + Glossary)
   │
-  ├──► MlKitTranslationRepository / LibreTranslateRepository (Bounded LRU + 300-entry cache)
-  ├──► OverlayController (Screen-clamped, center-snapping floating subtitle dock)
-  └──► TranscriptHistoryStore (Local JSON store with .txt / .srt / .json export)
+  ├──► MlKitTranslationRepository / LibreTranslateRepository (Cached offline / LRU)
+  ├──► OverlayController (Broadcast dock with auto-fade silence clear, lock & scroll-back)
+  └──► TranscriptHistoryStore (Debounced atomic JSON store + FileProvider SRT/TXT/JSON)
 ```
 
 ---
@@ -107,18 +72,15 @@ CaptionForegroundService (Pre/Post Glossary + Same-language fast path + Clause p
 ## Requirements
 
 - **Android 9.0 (API 28)+** for Microphone captioning; **Android 10 (API 29)+** for System Audio capture.
-- **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM, 4+ CPU cores for on-device Sherpa-ONNX + ML Kit. Devices below 2.5 GB RAM automatically fall back to self-hosted Remote Whisper & LibreTranslate mode.
+- **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM, 4+ CPU cores for on-device Sherpa-ONNX + ML Kit. Devices below 2.5 GB RAM automatically fall back to Remote Whisper & LibreTranslate mode.
 
 ---
 
-## Install
+## Install & Release Signing
 
-1. Download the latest APK from [Releases](https://github.com/siam38/LiveSub-Pro/releases/latest).
-2. Open the file and allow install when Android asks. No account or sign-up is needed.
-3. Open LiveSub Pro and follow the short first-run setup: permissions, your languages, then your speech model download.
-4. Pick System Audio, tap Start, allow screen capture, and play your video.
-
-New versions install over the old one, so your downloaded model and your settings are kept.
+- **Package ID:** `com.siam38.livesubpro` (dev debug builds install side-by-side as `com.siam38.livesubpro.dev`).
+- Download the latest APK from [Releases](https://github.com/siam38/LiveSub-Pro/releases) or update directly in-app via **Settings → Software Update**.
+- **CI Release Signing:** Configure `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in GitHub Repository Secrets for persistent release signing across updates.
 
 ---
 

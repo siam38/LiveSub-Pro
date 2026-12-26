@@ -7,10 +7,9 @@
 -keepclassmembers class * {
     @com.squareup.moshi.Json <fields>;
 }
--keep class com.charles.livecaptionn.translation.LibreLanguage { *; }
--keep class com.charles.livecaptionn.translation.TranslateRequest { *; }
--keep class com.charles.livecaptionn.translation.TranslateResponse { *; }
--keep class com.charles.livecaptionn.data.feedback.** { *; }
+-keep class com.siam38.livesubpro.translation.LibreLanguage { *; }
+-keep class com.siam38.livesubpro.translation.TranslateRequest { *; }
+-keep class com.siam38.livesubpro.translation.TranslateResponse { *; }
 
 # Retrofit service interfaces
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call

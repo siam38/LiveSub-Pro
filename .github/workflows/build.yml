@@ -4,9 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Publish as a full release (unticked = pre-release test build)'
+        description: 'Publish as a full stable release (unticked = pre-release)'
         type: boolean
         default: false
+      version_name:
+        description: 'Optional semantic version without leading v (e.g. 2.0.0-beta.1; blank = 1.0.<run>)'
+        type: string
+        default: ''
+      release_notes:
+        description: 'Optional Markdown changelog for the GitHub Release'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -16,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -25,6 +35,27 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version metadata
+        id: version
+        run: |
+          RAW_VER="${{ inputs.version_name }}"
+          RAW_VER="${RAW_VER#v}"
+          if [ -n "$RAW_VER" ]; then
+            VERSION_NAME="$RAW_VER"
+          else
+            VERSION_NAME="1.0.${{ github.run_number }}"
+          fi
+          TAG_NAME="v${VERSION_NAME}"
+          # Monotonic versionCode: major*100000 + minor*1000 + run_number
+          IFS='.-' read -r V_MAJ V_MIN _ <<< "$VERSION_NAME"
+          V_MAJ="${V_MAJ:-1}"
+          V_MIN="${V_MIN:-0}"
+          VERSION_CODE=$(( V_MAJ * 100000 + V_MIN * 1000 + ${{ github.run_number }} ))
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved ${TAG_NAME} (versionCode=${VERSION_CODE})"
 
       - name: Local properties
         run: |
@@ -44,19 +75,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew testGithubDebugUnitTest
+      - name: Run unit tests & flavor compilation checks
+        run: ./gradlew testGithubDebugUnitTest compilePlaystoreDebugKotlin
 
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports-run-${{ github.run_number }}
+          name: test-reports-${{ steps.version.outputs.tag_name }}
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
 
-      - name: Decode release signing keystore from secrets
+      - name: Prepare release signing keystore
         id: signing
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -67,51 +98,91 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             echo "keystore_path=$RUNNER_TEMP/release.keystore" >> "$GITHUB_OUTPUT"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_password=$KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=release" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.release }}" = "true" ]; then
             echo "::error::Full releases require KEYSTORE_B64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD repository secrets."
             exit 1
           else
-            echo "::notice::Signing secrets not set; building pre-release debug preview APK."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets are not set; generating ephemeral CI pre-release signing key so the pre-release APK still builds with full R8 release optimization."
+            EPHEMERAL_PASS="prerelease-ci-key-${{ github.run_id }}"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/prerelease.keystore" \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -alias prerelease \
+              -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=LiveSub Pro Pre-Release, O=siam38, C=US" >/dev/null 2>&1
+            echo "::add-mask::$EPHEMERAL_PASS"
+            echo "keystore_path=$RUNNER_TEMP/prerelease.keystore" >> "$GITHUB_OUTPUT"
+            echo "keystore_password=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+            echo "key_alias=prerelease" >> "$GITHUB_OUTPUT"
+            echo "key_password=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=ephemeral_prerelease" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build signed release APK
-        if: steps.signing.outputs.signed == 'true'
+      - name: Build R8-minified release APK
         env:
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ steps.signing.outputs.keystore_password }}
+          KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: ./gradlew assembleGithubRelease
 
-      - name: Build pre-release debug preview APK (when signing secrets unset)
-        if: steps.signing.outputs.signed != 'true'
-        run: ./gradlew assembleGithubDebug
-
-      - name: Prepare APK
+      - name: Prepare APK, SHA-256 checksum & release notes
+        env:
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
         run: |
-          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            cp app/build/outputs/apk/github/release/app-github-release.apk LiveSub-Pro-v1.0.${{ github.run_number }}-release.apk
-            APK_FILE="LiveSub-Pro-v1.0.${{ github.run_number }}-release.apk"
-          else
-            cp app/build/outputs/apk/github/debug/app-github-debug.apk LiveSub-Pro-v1.0.${{ github.run_number }}-dev.apk
-            APK_FILE="LiveSub-Pro-v1.0.${{ github.run_number }}-dev.apk"
-          fi
-          echo "apk_file=$APK_FILE" >> "$GITHUB_ENV"
+          TAG="${{ steps.version.outputs.tag_name }}"
+          APK_FILE="LiveSub-Pro-${TAG}-release.apk"
+          SHA_FILE="${APK_FILE}.sha256"
+          cp app/build/outputs/apk/github/release/app-github-release.apk "$APK_FILE"
+          sha256sum "$APK_FILE" > "$SHA_FILE"
           ls -lh "$APK_FILE"
+          cat "$SHA_FILE"
+          echo "apk_file=$APK_FILE" >> "$GITHUB_ENV"
+          echo "sha_file=$SHA_FILE" >> "$GITHUB_ENV"
+
+          {
+            if [ -n "$CUSTOM_NOTES" ]; then
+              printf '%s\n' "$CUSTOM_NOTES"
+            else
+              echo "## What's New in ${TAG}"
+              echo ""
+              git log -n 10 --pretty=format:"- %s"
+              echo ""
+            fi
+            echo ""
+            echo "### Package Verification"
+            echo "- **Package ID:** \`com.siam38.livesubpro\`"
+            echo "- **APK Size:** $(du -h "$APK_FILE" | cut -f1)"
+            echo "- **SHA-256:** \`$(awk '{print $1}' "$SHA_FILE")\`"
+            if [ "${{ steps.signing.outputs.signing_mode }}" = "ephemeral_prerelease" ]; then
+              echo "- **Signing note:** Signed with a temporary CI pre-release key because repository signing secrets (\`KEYSTORE_B64\`, \`KEYSTORE_PASSWORD\`, \`KEY_ALIAS\`, \`KEY_PASSWORD\`) are not configured yet. Configure those 4 secrets for persistent upgrade signing."
+            fi
+          } > "$RUNNER_TEMP/release_notes.md"
+          cat "$RUNNER_TEMP/release_notes.md"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LiveSub-Pro-v1.0.${{ github.run_number }}
-          path: ${{ env.apk_file }}
+          name: LiveSub-Pro-${{ steps.version.outputs.tag_name }}
+          path: |
+            ${{ env.apk_file }}
+            ${{ env.sha_file }}
           compression-level: 0
 
-      - name: Publish APK to a GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: LiveSub Pro v1.0.${{ github.run_number }}
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: LiveSub Pro ${{ steps.version.outputs.tag_name }}
           prerelease: ${{ !inputs.release }}
-          files: ${{ env.apk_file }}
+          body_path: ${{ runner.temp }}/release_notes.md
+          files: |
+            ${{ env.apk_file }}
+            ${{ env.sha_file }}

@@ -1,0 +1,117 @@
+package com.siam38.livesubpro
+
+import com.siam38.livesubpro.compatibility.CompatibilityTier
+import com.siam38.livesubpro.compatibility.DeviceCompatibilityChecker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeviceCompatibilityTest {
+
+    @Test
+    fun highEndDevice_evaluatesToPassed() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 12000L,
+            cpuCores = 8,
+            is64Bit = true,
+            freeStorageMb = 50000L
+        )
+        assertEquals(CompatibilityTier.PASSED, tier)
+        assertTrue(reasons.isEmpty())
+    }
+
+    @Test
+    fun kindleTablet_evaluatesToBorderline() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 2783L,
+            cpuCores = 4,
+            is64Bit = false,
+            freeStorageMb = 2100L
+        )
+        assertEquals(CompatibilityTier.BORDERLINE, tier)
+        assertTrue(reasons.any { it.contains("2.5 GB minimum") || it.contains("4 GB+ is recommended") })
+        assertTrue(reasons.any { it.contains("32-bit") })
+        assertTrue(reasons.any { it.contains("4 cores") })
+    }
+
+    @Test
+    fun lowRamDevice_evaluatesToUnsupported() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 2048L,
+            cpuCores = 4,
+            is64Bit = true,
+            freeStorageMb = 10000L
+        )
+        assertEquals(CompatibilityTier.UNSUPPORTED, tier)
+        assertTrue(reasons.any { it.contains("Total RAM") && it.contains("below the 2.5 GB minimum") })
+    }
+
+    @Test
+    fun lowCpuCores_evaluatesToUnsupported() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 4000L,
+            cpuCores = 2,
+            is64Bit = true,
+            freeStorageMb = 5000L
+        )
+        assertEquals(CompatibilityTier.UNSUPPORTED, tier)
+        assertTrue(reasons.any { it.contains("at least 4 cores are required") })
+    }
+
+    @Test
+    fun lowStorage_evaluatesToUnsupported() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 8000L,
+            cpuCores = 8,
+            is64Bit = true,
+            freeStorageMb = 100L
+        )
+        assertEquals(CompatibilityTier.UNSUPPORTED, tier)
+        assertTrue(reasons.any { it.contains("Free internal storage") && it.contains("under the 350 MB") })
+    }
+
+    @Test
+    fun borderlineRamOnly_evaluatesToBorderline() {
+
+        val (tier, reasons) = DeviceCompatibilityChecker.evaluateTier(
+            totalRamMb = 3000L,
+            cpuCores = 8,
+            is64Bit = true,
+            freeStorageMb = 10000L
+        )
+        assertEquals(CompatibilityTier.BORDERLINE, tier)
+        assertEquals(1, reasons.size)
+        assertTrue(reasons[0].contains("4 GB+ is recommended"))
+    }
+
+    @Test
+    fun deviceSpecs_helperProperties() {
+        val (passedTier, _) = DeviceCompatibilityChecker.evaluateTier(8000L, 8, true, 5000L)
+        val (unsupportedTier, _) = DeviceCompatibilityChecker.evaluateTier(1500L, 2, false, 100L)
+        val (borderlineTier, _) = DeviceCompatibilityChecker.evaluateTier(3000L, 4, false, 500L)
+
+        val passedSpecs = com.siam38.livesubpro.compatibility.DeviceSpecs(
+            8000L, 8, true, 5000L, "Pixel 8", "Android 14", passedTier, emptyList()
+        )
+        assertTrue(passedSpecs.canRunOnDevice)
+        assertFalse(passedSpecs.requiresWarning)
+
+        val unsupportedSpecs = com.siam38.livesubpro.compatibility.DeviceSpecs(
+            1500L, 2, false, 100L, "Old Phone", "Android 8", unsupportedTier, listOf("reasons")
+        )
+        assertFalse(unsupportedSpecs.canRunOnDevice)
+        assertFalse(unsupportedSpecs.requiresWarning)
+
+        val borderlineSpecs = com.siam38.livesubpro.compatibility.DeviceSpecs(
+            3000L, 4, false, 500L, "Kindle", "Android 9", borderlineTier, listOf("reasons")
+        )
+        assertTrue(borderlineSpecs.canRunOnDevice)
+        assertTrue(borderlineSpecs.requiresWarning)
+    }
+}

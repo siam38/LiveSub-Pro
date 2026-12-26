@@ -1,0 +1,517 @@
+package com.siam38.livesubpro.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.siam38.livesubpro.BuildConfig
+import com.siam38.livesubpro.data.feedback.DiagnosticsHelper
+import com.siam38.livesubpro.data.feedback.GithubClient
+import com.siam38.livesubpro.settings.SttBackend
+import com.siam38.livesubpro.settings.TranslationBackend
+import com.siam38.livesubpro.translation.MlKitLanguages
+import com.siam38.livesubpro.ui.MainUiState
+import com.siam38.livesubpro.ui.MainViewModel
+import com.siam38.livesubpro.ui.components.LanguagePickerDialog
+import com.siam38.livesubpro.ui.components.SectionLabel
+import com.siam38.livesubpro.ui.components.StudioChoiceRow
+import com.siam38.livesubpro.ui.components.StudioDivider
+import com.siam38.livesubpro.ui.components.StudioGroup
+import com.siam38.livesubpro.ui.components.StudioRow
+import com.siam38.livesubpro.ui.components.StudioSegmentedBar
+import com.siam38.livesubpro.ui.components.StudioSwitchRow
+import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.l10n.LocalUiStrings
+import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository.UiLocalizationStage
+import com.siam38.livesubpro.ui.theme.LocalStudioPalette
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(
+    uiState: MainUiState,
+    viewModel: MainViewModel,
+    onOpenUpdater: () -> Unit,
+    onOpenTutorial: () -> Unit
+) {
+    val t = LocalUiStrings.current
+    val palette = LocalStudioPalette.current
+    val context = LocalContext.current
+    val scrollState = rememberScrollState()
+    val settings = uiState.settings
+
+    var showUiLangPicker by remember { mutableStateOf(false) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+
+    var sttUrlDraft by remember { mutableStateOf(settings.sttBaseUrl) }
+    var translateUrlDraft by remember { mutableStateOf(settings.serverBaseUrl) }
+    var apiKeyDraft by remember { mutableStateOf(settings.libreTranslateApiKey) }
+
+    LaunchedEffect(settings.sttBaseUrl) { sttUrlDraft = settings.sttBaseUrl }
+    LaunchedEffect(settings.serverBaseUrl) { translateUrlDraft = settings.serverBaseUrl }
+    LaunchedEffect(settings.libreTranslateApiKey) { apiKeyDraft = settings.libreTranslateApiKey }
+
+    val uiLangName = remember(uiState.uiLanguageCode) {
+        MlKitLanguages.LIST.firstOrNull { it.code.equals(uiState.uiLanguageCode, ignoreCase = true) }?.name
+            ?: uiState.uiLanguageCode.uppercase(Locale.US)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        StudioTopBar(
+            title = t["Settings"],
+            subtitle = "Engine, translation, appearance & software updates"
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Software Updates (dedicated modern updater section)
+            if (BuildConfig.GITHUB_SELF_UPDATE_ENABLED) {
+                Column {
+                    SectionLabel(t["Software Update"])
+                    StudioGroup {
+                        val update = uiState.availableUpdate
+                        val checkState = uiState.updateCheckState
+                        val statusSub = when {
+                            checkState.isChecking -> "Checking GitHub releases…"
+                            update != null -> "${update.releaseName} is ready to download"
+                            checkState.error != null -> "Check failed: ${checkState.error}"
+                            checkState.upToDate -> "${t["Up to date"]} · v${BuildConfig.VERSION_NAME}"
+                            else -> "Installed: v${BuildConfig.VERSION_NAME}"
+                        }
+                        StudioRow(
+                            title = t["Software Update"],
+                            subtitle = statusSub,
+                            icon = Icons.Default.SystemUpdate,
+                            iconTint = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            badgeText = if (update != null) update.tagName else null,
+                            badgeColor = MaterialTheme.colorScheme.primary,
+                            trailingText = if (update == null) "v${BuildConfig.VERSION_NAME}" else null,
+                            onClick = onOpenUpdater
+                        )
+                        StudioDivider(indentStart = true)
+                        StudioSwitchRow(
+                            title = t["Include pre-releases"],
+                            subtitle = "Receive early preview builds published on GitHub Releases",
+                            checked = settings.includePrereleaseUpdates,
+                            onCheckedChange = { viewModel.updateIncludePrereleases(it) }
+                        )
+                    }
+                }
+            }
+
+            // Appearance & Interface Language
+            Column {
+                SectionLabel(t["Appearance"])
+                StudioGroup {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            text = t["App theme"],
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        StudioSegmentedBar(
+                            options = listOf(
+                                "system" to t["System"],
+                                "light" to t["Light"],
+                                "dark" to t["Dark"]
+                            ),
+                            selected = settings.appThemeMode,
+                            onSelect = { viewModel.updateAppThemeMode(it) }
+                        )
+                    }
+                    StudioDivider()
+                    StudioRow(
+                        title = t["Interface language"],
+                        subtitle = if (uiState.uiLanguageCode != "en") t["Machine-translated interface"] else "English (default)",
+                        icon = Icons.Default.Translate,
+                        trailingText = uiLangName,
+                        onClick = { showUiLangPicker = true }
+                    )
+                    if (uiState.uiLocalizationBusy) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            val stageLabel = when (uiState.uiLocalizationStage) {
+                                UiLocalizationStage.DOWNLOADING -> t["Downloading translation model…"]
+                                UiLocalizationStage.TRANSLATING -> if (uiState.uiLocalizationTotal > 0) {
+                                    t.format("Translating the interface… (%d/%d)", uiState.uiLocalizationTranslated, uiState.uiLocalizationTotal)
+                                } else t["Translating the interface…"]
+                            }
+                            Text(stageLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            if (uiState.uiLocalizationStage == UiLocalizationStage.TRANSLATING && uiState.uiLocalizationTotal > 0) {
+                                LinearProgressIndicator(
+                                    progress = { (uiState.uiLocalizationTranslated.toFloat() / uiState.uiLocalizationTotal).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
+                            }
+                        }
+                    } else if (!uiState.uiLocalizationError.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = uiState.uiLocalizationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.liveRed,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { viewModel.updateUiLanguage(uiState.uiLanguageCode) }) {
+                                Text(t["Retry"])
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Speech & Audio Tuning
+            Column {
+                SectionLabel("Speech & Audio")
+                StudioGroup {
+                    StudioChoiceRow(
+                        title = t["Speech Engine"],
+                        options = listOf(
+                            SttBackend.LOCAL_SHERPA to "Sherpa",
+                            SttBackend.ANDROID_BUILT_IN to "Built-in",
+                            SttBackend.REMOTE_WHISPER to "Whisper"
+                        ),
+                        selected = settings.sttBackend,
+                        onSelect = { viewModel.updateSttBackend(it) }
+                    )
+                    StudioDivider()
+                    StudioChoiceRow(
+                        title = t["Endpoint sensitivity"],
+                        options = listOf(
+                            "fast" to "${t["Fast"]} (0.35s)",
+                            "balanced" to "${t["Balanced"]} (0.50s)",
+                            "accurate" to "${t["Accurate"]} (0.85s)"
+                        ),
+                        selected = settings.endpointSensitivity,
+                        onSelect = { viewModel.updateEndpointSensitivity(it) }
+                    )
+                    Text(
+                        text = "Controls how quickly a pause finalizes a subtitle cue. Fast suits rapid dialogue; Accurate preserves longer clauses.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    StudioDivider()
+                    StudioSwitchRow(
+                        title = t["Adaptive gain (AGC)"],
+                        subtitle = "Automatically boosts quiet system audio without amplifying silence",
+                        checked = settings.enableAudioAgc,
+                        onCheckedChange = { viewModel.updateEnableAudioAgc(it) }
+                    )
+                    StudioDivider()
+                    StudioSwitchRow(
+                        title = t["DC offset filter"],
+                        subtitle = "Removes low-frequency hum before neural speech recognition",
+                        checked = settings.enableDcFilter,
+                        onCheckedChange = { viewModel.updateEnableDcFilter(it) }
+                    )
+
+                    if (settings.sttBackend == SttBackend.REMOTE_WHISPER) {
+                        StudioDivider()
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = sttUrlDraft,
+                                onValueChange = { sttUrlDraft = it },
+                                label = { Text(t["Whisper ASR URL"]) },
+                                placeholder = { Text("https://whisper.example.com/asr?output=json") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Use HTTPS for remote hosts, or http://localhost:9000 via adb reverse.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = {
+                                    viewModel.updateSttUrl(sttUrlDraft)
+                                    Toast.makeText(context, "Whisper endpoint saved", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(t["Save"])
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Translation Engine
+            Column {
+                SectionLabel(t["Translation Engine"])
+                StudioGroup {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        StudioSegmentedBar(
+                            options = listOf(
+                                TranslationBackend.ML_KIT to t["On-device (ML Kit)"],
+                                TranslationBackend.LIBRE_TRANSLATE to t["LibreTranslate"]
+                            ),
+                            selected = settings.translationBackend,
+                            onSelect = { viewModel.updateTranslationBackend(it) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (settings.translationBackend == TranslationBackend.ML_KIT) {
+                                "Fully offline via Google ML Kit (${MlKitLanguages.LIST.size} languages). Models download once per language pair (~30 MB)."
+                            } else {
+                                "Connect to your own LibreTranslate server over HTTPS or localhost."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (settings.translationBackend == TranslationBackend.LIBRE_TRANSLATE) {
+                        StudioDivider()
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = translateUrlDraft,
+                                onValueChange = { translateUrlDraft = it },
+                                label = { Text(t["LibreTranslate URL"]) },
+                                placeholder = { Text("https://translate.example.com") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = apiKeyDraft,
+                                onValueChange = { apiKeyDraft = it },
+                                label = { Text(t["API key (optional)"]) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        viewModel.updateBaseUrl(translateUrlDraft)
+                                        viewModel.updateLibreApiKey(apiKeyDraft)
+                                        viewModel.refreshLibreCatalog()
+                                        Toast.makeText(context, "Translation server saved", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(t["Save"])
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.refreshLibreCatalog() },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(t["Refresh"])
+                                }
+                            }
+                            if (uiState.libreLoading) {
+                                Text("Fetching /languages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if (!uiState.libreError.isNullOrBlank()) {
+                                Text(uiState.libreError, style = MaterialTheme.typography.bodySmall, color = palette.liveRed)
+                            } else if (uiState.libreLanguages.isNotEmpty()) {
+                                Text(
+                                    "${uiState.libreLanguages.size} languages loaded from server",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.readyGreen
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // History & Privacy
+            Column {
+                SectionLabel("History & Privacy")
+                StudioGroup {
+                    StudioSwitchRow(
+                        title = t["Save transcript history"],
+                        subtitle = "Store finalized captions locally on this device only",
+                        checked = settings.saveHistory,
+                        onCheckedChange = { viewModel.updateSaveHistory(it) }
+                    )
+                    if (settings.saveHistory) {
+                        StudioDivider()
+                        StudioChoiceRow(
+                            title = t["History limit"],
+                            options = listOf(100 to "100", 500 to "500", 2000 to "2,000"),
+                            selected = settings.historyMaxEntries,
+                            onSelect = { viewModel.updateHistoryMaxEntries(it) }
+                        )
+                    }
+                    StudioDivider()
+                    StudioRow(
+                        title = t["Clear all history"],
+                        subtitle = "Permanently remove saved transcripts from device storage",
+                        icon = Icons.Default.DeleteSweep,
+                        iconTint = palette.liveRed,
+                        showChevron = false,
+                        onClick = { showClearHistoryConfirm = true }
+                    )
+                }
+            }
+
+            // Support, Diagnostics & About
+            Column {
+                SectionLabel("Help & About")
+                StudioGroup {
+                    StudioRow(
+                        title = t["Setup Guide"],
+                        subtitle = "Quick walkthrough for system audio, models, and overlay controls",
+                        icon = Icons.AutoMirrored.Filled.HelpOutline,
+                        onClick = onOpenTutorial
+                    )
+                    StudioDivider(indentStart = true)
+                    StudioRow(
+                        title = t["Device & Diagnostics"],
+                        subtitle = uiState.deviceSpecs?.let {
+                            "${it.tier.label} · ${String.format(Locale.US, "%.1f GB RAM", it.totalRamMb / 1024.0)}"
+                        } ?: "Inspect hardware compatibility & copy diagnostic report",
+                        icon = Icons.Default.Memory,
+                        onClick = { showDiagnosticsDialog = true }
+                    )
+                    StudioDivider(indentStart = true)
+                    StudioRow(
+                        title = t["Report an Issue"],
+                        subtitle = "Open GitHub Issues (${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME})",
+                        icon = Icons.Default.BugReport,
+                        onClick = { viewModel.safeOpenUrl(context, GithubClient.issuesNewBaseUrl) }
+                    )
+                    StudioDivider(indentStart = true)
+                    StudioRow(
+                        title = "About LiveSub Pro",
+                        subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}",
+                        icon = Icons.Default.Info,
+                        showChevron = false
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showUiLangPicker) {
+        LanguagePickerDialog(
+            title = t["Choose interface language"],
+            languages = MlKitLanguages.LIST,
+            selectedCode = uiState.uiLanguageCode,
+            onSelect = { viewModel.updateUiLanguage(it) },
+            onDismiss = { showUiLangPicker = false }
+        )
+    }
+
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = { Text(t["Clear all history"]) },
+            text = { Text("Delete all saved transcript entries permanently? This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearAllHistory()
+                    showClearHistoryConfirm = false
+                    Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
+                }) {
+                    Text(t["Clear"], color = palette.liveRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) { Text(t["Cancel"]) }
+            }
+        )
+    }
+
+    if (showDiagnosticsDialog) {
+        val diagText = remember { DiagnosticsHelper.collect(context) }
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            title = { Text(t["Device & Diagnostics"]) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = diagText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("LiveSub Pro Diagnostics", diagText))
+                            Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copy diagnostics")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiagnosticsDialog = false }) { Text(t["Close"]) }
+            }
+        )
+    }
+}

@@ -52,15 +52,11 @@
     <string name="save">Save</string>
     <string name="refresh">Refresh</string>
 
-    <!-- Vosk model sheet -->
-    <string name="vosk_models">Vosk speech models</string>
-    <string name="small_fast">Small · fast &amp; light</string>
-    <string name="medium">Medium</string>
-    <string name="large_accurate">Large · accurate</string>
+    <!-- On-device speech models -->
+    <string name="speech_models">On-device speech models</string>
     <string name="freeing_space">Freeing space…</string>
     <string name="download">Download</string>
     <string name="downloaded">Downloaded</string>
-    <string name="bundled">Built-in</string>
     <string name="uninstall_confirm">Uninstall model?</string>
     <string name="uninstall_confirm_detail">Remove the downloaded model \u201c%s\u201d? It can be re-downloaded later.</string>
 
@@ -70,6 +66,11 @@
     <string name="overlay_minimize">Minimize overlay</string>
     <string name="overlay_maximize">Maximize overlay</string>
     <string name="overlay_close">Close overlay</string>
+    <string name="overlay_lock">Lock overlay</string>
+    <string name="overlay_unlock">Unlock overlay</string>
+
+    <!-- Quick Settings tile -->
+    <string name="qs_tile_label">LiveSub Pro</string>
 
     <!-- Update banner -->
     <string name="update_available">Update available</string>
