@@ -24,18 +24,24 @@ import java.io.File
 // ends a segment at a natural phrase pause, and MAX_SEGMENT_SECONDS caps
 // continuous speech (sherpa's own default is 20s).
 internal object SherpaEndpointTuning {
-    const val PAUSE_SECONDS = 0.5f
-    const val MAX_SEGMENT_SECONDS = 7.0f
+    const val PAUSE_SECONDS = 0.85f
+    const val MAX_SEGMENT_SECONDS = 9.5f
 
     fun pauseSecondsFor(sensitivity: String): Float = when (sensitivity.lowercase()) {
         "fast" -> 0.35f
+        "balanced" -> 0.50f
         "accurate" -> 0.85f
+        "relaxed" -> 1.00f
+        "patient" -> 1.25f
         else -> PAUSE_SECONDS
     }
 
     fun maxSegmentSecondsFor(sensitivity: String): Float = when (sensitivity.lowercase()) {
         "fast" -> 5.5f
+        "balanced" -> 7.0f
         "accurate" -> 9.5f
+        "relaxed" -> 11.0f
+        "patient" -> 13.0f
         else -> MAX_SEGMENT_SECONDS
     }
 }
@@ -47,8 +53,8 @@ class LocalSherpaSttClient(private val store: SherpaModelStore) : StreamingSttCl
     @Volatile private var recognizer: OnlineRecognizer? = null
     @Volatile private var recognizerModelId: String? = null
     @Volatile private var recognizerSampleRate: Int = 16_000
-    @Volatile private var recognizerSensitivity: String = "balanced"
-    @Volatile var endpointSensitivity: String = "balanced"
+    @Volatile private var recognizerSensitivity: String = "accurate"
+    @Volatile var endpointSensitivity: String = "accurate"
     @Volatile var enableAudioAgc: Boolean = true
     @Volatile var enableDcFilter: Boolean = true
     private val recognizerMutex = Mutex()

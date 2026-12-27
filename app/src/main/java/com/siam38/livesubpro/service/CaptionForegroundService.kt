@@ -530,6 +530,7 @@ class CaptionForegroundService : Service() {
         recentCues = runtime.transcriptLines
             .mapNotNull { it.translatedText.trim().takeIf { t -> t.isNotEmpty() } }
             .takeLast(4),
+        lastActivityAtMs = runtime.transcriptLines.lastOrNull()?.id ?: 0L,
         uiLanguageCode = settings.uiLanguageCode
     )
 

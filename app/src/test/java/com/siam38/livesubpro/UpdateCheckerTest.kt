@@ -77,10 +77,87 @@ class UpdateCheckerTest {
     }
 
     @Test
-    fun isNewerVersion_stableRanksHigherThanPrerelease() {
+    fun isNewerVersion_stableAndPrereleaseOrdering() {
         assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5", localVersionName = "1.0.5-dev"))
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v2.0.0", localVersionName = "2.0.0-beta.1"))
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v2.0.0-beta.2", localVersionName = "2.0.0-beta.1"))
+        assertTrue(UpdateChecker.isNewerVersion(remoteTag = "v2.0.0-beta.10", localVersionName = "2.0.0-beta.2"))
         assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5-beta", localVersionName = "1.0.5"))
+        assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v2.0.0-beta.1", localVersionName = "2.0.0"))
         assertFalse(UpdateChecker.isNewerVersion(remoteTag = "v1.0.5", localVersionName = "1.0.5"))
+    }
+
+    @Test
+    fun extractTagFromReleaseUrl_extractsTagsAndRejectsIndexRedirect() {
+        assertEquals(
+            "v2.0.0",
+            UpdateChecker.extractTagFromReleaseUrl("https://github.com/siam38/LiveSub-Pro/releases/tag/v2.0.0")
+        )
+        assertEquals(
+            "v2.0.0-beta.1",
+            UpdateChecker.extractTagFromReleaseUrl("https://github.com/siam38/LiveSub-Pro/releases/tag/v2.0.0-beta.1?foo=1")
+        )
+        assertNull(
+            UpdateChecker.extractTagFromReleaseUrl("https://github.com/siam38/LiveSub-Pro/releases")
+        )
+    }
+
+    @Test
+    fun parseAtomFeedEntries_parsesTagTitleDateAndMarkdownNotes() {
+        val sampleAtom = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/1453174709/v2.0.0</id>
+                <updated>2026-12-27T08:15:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/siam38/LiveSub-Pro/releases/tag/v2.0.0"/>
+                <title>LiveSub Pro v2.0.0</title>
+                <content type="html">&lt;h3&gt;Highlights &amp;amp; Fixes&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Auto-clear:&lt;/strong&gt; fixed &lt;code&gt;3s&lt;/code&gt; fade.&lt;/li&gt;&lt;/ul&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val entries = UpdateChecker.parseAtomFeedEntries(sampleAtom)
+        assertEquals(1, entries.size)
+        val e = entries[0]
+        assertEquals("v2.0.0", e.tagName)
+        assertEquals("LiveSub Pro v2.0.0", e.title)
+        assertEquals("2026-12-27T08:15:00Z", e.updatedAt)
+        assertEquals("https://github.com/siam38/LiveSub-Pro/releases/tag/v2.0.0", e.pageUrl)
+        assertTrue(e.markdownNotes.contains("## Highlights & Fixes"))
+        assertTrue(e.markdownNotes.contains("- **Auto-clear:** fixed `3s` fade."))
+    }
+
+    @Test
+    fun parseExpandedAssetsHtml_extractsReleaseApkSizeAndMatchingSha256() {
+        val html = """
+            <ul>
+              <li class="Box-row">
+                <a href="/siam38/LiveSub-Pro/releases/download/v2.0.0/LiveSub-Pro-v2.0.0-release.apk">
+                  <span class="text-bold">LiveSub-Pro-v2.0.0-release.apk</span>
+                </a>
+                <span class="color-fg-muted">52.3 MB</span>
+              </li>
+              <li class="Box-row">
+                <a href="/siam38/LiveSub-Pro/releases/download/v2.0.0/LiveSub-Pro-v2.0.0-release.apk.sha256">
+                  <span class="text-bold">LiveSub-Pro-v2.0.0-release.apk.sha256</span>
+                </a>
+                <span class="color-fg-muted">104 Bytes</span>
+              </li>
+            </ul>
+        """.trimIndent()
+
+        val assets = UpdateChecker.parseExpandedAssetsHtml(html)
+        assertEquals(
+            "https://github.com/siam38/LiveSub-Pro/releases/download/v2.0.0/LiveSub-Pro-v2.0.0-release.apk",
+            assets.apkUrl
+        )
+        assertEquals("LiveSub-Pro-v2.0.0-release.apk", assets.apkName)
+        assertEquals(
+            "https://github.com/siam38/LiveSub-Pro/releases/download/v2.0.0/LiveSub-Pro-v2.0.0-release.apk.sha256",
+            assets.sha256Url
+        )
+        assertTrue(assets.apkSizeBytes in 54_000_000L..55_500_000L)
     }
 
     @Test

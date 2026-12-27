@@ -78,10 +78,9 @@ class OverlayController(
 
     private var controlsVisible = false
     private var historyExpanded = false
-    private var isSubtitleClearedForSilence = false
-    private var lastSubtitleContentKey = ""
-    private var lastSubtitleActivityElapsedMs = 0L
-    private var currentTimeoutSec = 5
+    private val idleTracker = IdleSubtitleTracker()
+    private var isFadingOutIdle = false
+    private var currentTimeoutSec = 3
     private var currentAutoHideControls = true
     private var currentLocked = false
     private var lastAppliedPositionPreset: String? = null
@@ -104,7 +103,7 @@ class OverlayController(
     private val clearIdleSubtitleRunnable = Runnable {
         val ui = latestUi ?: return@Runnable
         if (currentTimeoutSec <= 0) return@Runnable
-        val elapsed = SystemClock.elapsedRealtime() - lastSubtitleActivityElapsedMs
+        val elapsed = SystemClock.elapsedRealtime() - idleTracker.lastActivityElapsedMs
         if (elapsed >= currentTimeoutSec * 1000L - 100L &&
             ui.status != RecognitionStatus.ERROR
         ) {
@@ -452,7 +451,7 @@ class OverlayController(
 
         val renderKey = listOf(
             display.translatedText, display.showOriginal, display.originalText,
-            display.livePartialText, ui.status.name, ui.statusDetail.orEmpty(),
+            display.livePartialText, ui.lastActivityAtMs, ui.status.name, ui.statusDetail.orEmpty(),
             ui.minimized, ui.textSizeSp, ui.opacity, ui.themeId, ui.fontId,
             ui.sourceCode, ui.targetCode, ui.statsText, ui.widthPercent, ui.maxLines,
             ui.textAlignment, ui.boldText, ui.textOutline, ui.cornerRadiusDp,
@@ -533,25 +532,38 @@ class OverlayController(
             else -> ""
         }
         val hasRealSubtitle = display.translatedText != "…" || effectiveOriginalLine.isNotEmpty()
-        val contentKey = "${display.translatedText}|$effectiveOriginalLine|${ui.status.name}|$detail"
+        val contentKey = "${ui.lastActivityAtMs}|${display.translatedText}|$effectiveOriginalLine"
 
-        if (hasRealSubtitle && ui.status != RecognitionStatus.PAUSED && ui.status != RecognitionStatus.IDLE) {
-            if (contentKey != lastSubtitleContentKey) {
-                lastSubtitleContentKey = contentKey
-                lastSubtitleActivityElapsedMs = SystemClock.elapsedRealtime()
-                if (isSubtitleClearedForSilence) {
-                    isSubtitleClearedForSilence = false
-                    subtitleStack?.animate()?.cancel()
-                    subtitleStack?.alpha = 0f
-                    subtitleStack?.visibility = View.VISIBLE
-                    subtitleStack?.animate()?.alpha(1f)?.setDuration(160)?.start()
-                }
-            }
-            scheduleIdleClear(ui.captionClearTimeoutSec)
-        } else if (ui.status == RecognitionStatus.PAUSED || ui.status == RecognitionStatus.IDLE) {
-            mainHandler.removeCallbacks(clearIdleSubtitleRunnable)
-            isSubtitleClearedForSilence = true
+        val idleDecision = idleTracker.onUpdate(
+            hasRealSubtitle = hasRealSubtitle,
+            contentKey = contentKey,
+            timeoutSec = ui.captionClearTimeoutSec,
+            status = ui.status,
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+        if (idleDecision.shouldFadeIn || (!idleDecision.clearedForSilence && isFadingOutIdle && idleDecision.timerAction == IdleTimerAction.SCHEDULE)) {
+            isFadingOutIdle = false
+            subtitleStack?.animate()?.cancel()
+            subtitleStack?.alpha = 0f
+            subtitleStack?.visibility = View.VISIBLE
+            subtitleStack?.animate()?.alpha(1f)?.setDuration(160)?.start()
         }
+        when (idleDecision.timerAction) {
+            IdleTimerAction.SCHEDULE -> {
+                isFadingOutIdle = false
+                scheduleIdleClearDelay(idleDecision.scheduleDelayMs)
+            }
+            IdleTimerAction.CANCEL -> {
+                isFadingOutIdle = false
+                mainHandler.removeCallbacks(clearIdleSubtitleRunnable)
+            }
+            IdleTimerAction.FADE_NOW -> {
+                mainHandler.removeCallbacks(clearIdleSubtitleRunnable)
+                fadeOutIdleSubtitle()
+            }
+            IdleTimerAction.KEEP -> Unit
+        }
+        val isSubtitleCleared = idleDecision.clearedForSilence
 
         // Apply surface opacity & border (0% opacity hides box chrome for true outline-only broadcast captions)
         val effectiveOpacity = if (ui.themeId == "borderless") {
@@ -559,7 +571,7 @@ class OverlayController(
         } else {
             ui.opacity.coerceIn(0f, 1f)
         }
-        val boxBgAlpha = if (isSubtitleClearedForSilence && !controlsVisible && detail.isEmpty()) {
+        val boxBgAlpha = if (isSubtitleCleared && !controlsVisible && detail.isEmpty()) {
             // Subtle unobtrusive presence when silent
             (effectiveOpacity * 90f).roundToInt().coerceIn(0, 95)
         } else {
@@ -589,13 +601,15 @@ class OverlayController(
 
         // Render either cleared-idle state, paused/error state, or live subtitle text
         val showErrorDetail = ui.status == RecognitionStatus.ERROR && detail.isNotEmpty()
-        if (isSubtitleClearedForSilence && !showErrorDetail) {
+        if (isSubtitleCleared && !showErrorDetail) {
             subtitleStack?.visibility = View.GONE
             if (ui.status == RecognitionStatus.PAUSED) {
                 idleHintPill?.text = "${s["Paused"]} · ${ui.sourceCode.uppercase()} → ${ui.targetCode.uppercase()}"
+                idleHintPill?.alpha = 0.85f
                 idleHintPill?.visibility = View.VISIBLE
             } else if (controlsVisible) {
                 idleHintPill?.text = s["Listening"]
+                idleHintPill?.alpha = 0.85f
                 idleHintPill?.visibility = View.VISIBLE
             } else {
                 // Keep a whisper-quiet minimal live indicator when silent instead of stale captions
@@ -608,7 +622,7 @@ class OverlayController(
 
         idleHintPill?.visibility = View.GONE
         subtitleStack?.visibility = View.VISIBLE
-        if (subtitleStack?.alpha == 0f) subtitleStack?.alpha = 1f
+        if (subtitleStack?.alpha == 0f && !isFadingOutIdle) subtitleStack?.alpha = 1f
 
         if (effectiveOriginalLine.isNotEmpty() && !ui.minimized) {
             originalText?.apply {
@@ -651,23 +665,26 @@ class OverlayController(
         }
     }
 
-    private fun scheduleIdleClear(timeoutSec: Int) {
+    private fun scheduleIdleClearDelay(delayMs: Long) {
         mainHandler.removeCallbacks(clearIdleSubtitleRunnable)
-        if (timeoutSec > 0) {
-            mainHandler.postDelayed(clearIdleSubtitleRunnable, timeoutSec * 1000L)
+        if (delayMs > 0L) {
+            mainHandler.postDelayed(clearIdleSubtitleRunnable, delayMs)
         }
     }
 
     private fun fadeOutIdleSubtitle() {
         val stack = subtitleStack ?: return
-        isSubtitleClearedForSilence = true
-        lastRenderKey = null
+        if (idleTracker.clearedForSilence || isFadingOutIdle) return
+        isFadingOutIdle = true
         stack.animate().cancel()
         stack.animate()
             .alpha(0f)
-            .setDuration(300)
+            .setDuration(280)
             .withEndAction {
-                if (isSubtitleClearedForSilence) {
+                if (isFadingOutIdle) {
+                    isFadingOutIdle = false
+                    idleTracker.onFadeOutCompleted()
+                    lastRenderKey = null
                     latestUi?.let { update(it) }
                 }
             }
@@ -760,8 +777,8 @@ class OverlayController(
         lastAppliedPositionPreset = null
         lastAppliedWidthPercent = -1
         lastOriginalAbove = null
-        isSubtitleClearedForSilence = false
-        lastSubtitleContentKey = ""
+        idleTracker.reset()
+        isFadingOutIdle = false
         latestUi = null
     }
 

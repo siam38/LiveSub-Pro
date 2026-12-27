@@ -211,11 +211,26 @@ fun UpdateScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Button(
-                                onClick = { viewModel.checkForUpdatesNow() },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(t["Retry"])
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { viewModel.checkForUpdatesNow() },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(t["Retry"])
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.safeOpenUrl(
+                                            context,
+                                            com.siam38.livesubpro.update.UpdateChecker.RELEASES_PAGE_URL
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(t["View on GitHub"])
+                                }
                             }
                         }
                     }

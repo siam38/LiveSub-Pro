@@ -48,7 +48,10 @@ class MainViewModel(
 ) : AndroidViewModel(application) {
 
     private val mutableState = MutableStateFlow(
-        MainUiState(installedFromPlayStore = detectPlayStoreInstall())
+        MainUiState(
+            installedFromPlayStore = detectPlayStoreInstall(),
+            legacyPackageInstalled = detectInstalledLegacyPackage()
+        )
     )
     val state: StateFlow<MainUiState> = mutableState.asStateFlow()
 
@@ -268,7 +271,8 @@ class MainViewModel(
         mutableState.update {
             it.copy(
                 micPermissionGranted = hasMicPermission(),
-                overlayPermissionGranted = hasOverlayPermission()
+                overlayPermissionGranted = hasOverlayPermission(),
+                legacyPackageInstalled = detectInstalledLegacyPackage()
             )
         }
         clearStaleSetupErrorIfReady()
@@ -686,6 +690,55 @@ class MainViewModel(
         }
     }
 
+    fun dismissLegacyUninstallPrompt() {
+        mutableState.update { it.copy(legacyUninstallDismissed = true) }
+    }
+
+    fun requestUninstallLegacyApp(context: Context) {
+        val legacyPkg = mutableState.value.legacyPackageInstalled ?: return
+        val uninstallIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$legacyPkg")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val detailsFallback = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$legacyPkg")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(uninstallIntent)
+        } catch (_: ActivityNotFoundException) {
+            runCatching { context.startActivity(detailsFallback) }
+        } catch (e: RuntimeException) {
+            Log.w("MainViewModel", "Legacy uninstall intent rejected for $legacyPkg", e)
+            runCatching { context.startActivity(detailsFallback) }
+        }
+    }
+
+    private fun detectInstalledLegacyPackage(): String? {
+        val appContext: Context = getApplication()
+        val pm = appContext.packageManager
+        val selfPkg = appContext.packageName
+        for (pkg in LEGACY_PACKAGES) {
+            if (pkg == selfPkg) continue
+            val installed = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            } catch (_: Throwable) {
+                false
+            }
+            if (installed) return pkg
+        }
+        return null
+    }
+
     private fun hasMicPermission(): Boolean {
         return ContextCompat.checkSelfPermission(
             getApplication(),
@@ -714,5 +767,9 @@ class MainViewModel(
 
     private companion object {
         const val PLAY_STORE_INSTALLER = "com.android.vending"
+        val LEGACY_PACKAGES = listOf(
+            "com.charles.livecaptionn",
+            "com.charles.livecaptionn.dev"
+        )
     }
 }

@@ -1,5 +1,7 @@
 package com.siam38.livesubpro
 
+import com.siam38.livesubpro.overlay.IdleSubtitleTracker
+import com.siam38.livesubpro.overlay.IdleTimerAction
 import com.siam38.livesubpro.overlay.OverlayUiState
 import com.siam38.livesubpro.overlay.computeOverlayTextDisplay
 import com.siam38.livesubpro.overlay.shouldClearIdleSubtitle
@@ -105,17 +107,17 @@ class OverlayTextDisplayTest {
     fun shouldClearIdleSubtitle_clearsAfterSilenceTimeout() {
         assertFalse(
             shouldClearIdleSubtitle(
-                nowElapsedMs = 13_000L,
+                nowElapsedMs = 12_000L,
                 lastCaptionActivityElapsedMs = 10_000L,
-                timeoutSec = 5,
+                timeoutSec = 3,
                 status = RecognitionStatus.LISTENING
             )
         )
         assertTrue(
             shouldClearIdleSubtitle(
-                nowElapsedMs = 15_000L,
+                nowElapsedMs = 13_000L,
                 lastCaptionActivityElapsedMs = 10_000L,
-                timeoutSec = 5,
+                timeoutSec = 3,
                 status = RecognitionStatus.LISTENING
             )
         )
@@ -139,5 +141,89 @@ class OverlayTextDisplayTest {
                 status = RecognitionStatus.PAUSED
             )
         )
+    }
+
+    @Test
+    fun idleSubtitleTracker_periodicMetricsRefreshDoesNotResetCountdown() {
+        val tracker = IdleSubtitleTracker()
+        val first = tracker.onUpdate(
+            hasRealSubtitle = true,
+            contentKey = "1|Hello world|",
+            timeoutSec = 3,
+            status = RecognitionStatus.LISTENING,
+            nowElapsedMs = 10_000L
+        )
+        assertEquals(IdleTimerAction.SCHEDULE, first.timerAction)
+        assertEquals(3_000L, first.scheduleDelayMs)
+        assertFalse(first.clearedForSilence)
+
+        // 2 seconds later, RAM/CPU metrics refresh triggers update() with the same subtitle key
+        val metricsTick = tracker.onUpdate(
+            hasRealSubtitle = true,
+            contentKey = "1|Hello world|",
+            timeoutSec = 3,
+            status = RecognitionStatus.LISTENING,
+            nowElapsedMs = 12_000L
+        )
+        assertEquals(IdleTimerAction.KEEP, metricsTick.timerAction)
+        assertEquals(10_000L, tracker.lastActivityElapsedMs)
+
+        // Timer fires at t=13s and completes fade-out
+        tracker.onFadeOutCompleted()
+        val postClearMetricsTick = tracker.onUpdate(
+            hasRealSubtitle = true,
+            contentKey = "1|Hello world|",
+            timeoutSec = 3,
+            status = RecognitionStatus.LISTENING,
+            nowElapsedMs = 14_000L
+        )
+        assertTrue(postClearMetricsTick.clearedForSilence)
+        assertEquals(IdleTimerAction.KEEP, postClearMetricsTick.timerAction)
+    }
+
+    @Test
+    fun idleSubtitleTracker_identicalWordOnNewUtteranceWakesSubtitle() {
+        val tracker = IdleSubtitleTracker()
+        tracker.onUpdate(true, "1|Yes|", 3, RecognitionStatus.LISTENING, 1_000L)
+        tracker.onFadeOutCompleted()
+        assertTrue(tracker.clearedForSilence)
+
+        // Speaker says "Yes" again later with incremented utterance ID
+        val repeated = tracker.onUpdate(true, "2|Yes|", 3, RecognitionStatus.LISTENING, 8_000L)
+        assertTrue(repeated.shouldFadeIn)
+        assertFalse(repeated.clearedForSilence)
+        assertEquals(IdleTimerAction.SCHEDULE, repeated.timerAction)
+        assertEquals(3_000L, repeated.scheduleDelayMs)
+    }
+
+    @Test
+    fun idleSubtitleTracker_changingTimeoutAdjustsOrCancelsCleanly() {
+        val tracker = IdleSubtitleTracker()
+        tracker.onUpdate(true, "1|Testing|", 8, RecognitionStatus.LISTENING, 10_000L)
+
+        // Shortening timeout from 8s to 2s after 3s elapsed triggers immediate fade-out
+        val shortened = tracker.onUpdate(true, "1|Testing|", 2, RecognitionStatus.LISTENING, 13_000L)
+        assertEquals(IdleTimerAction.FADE_NOW, shortened.timerAction)
+
+        // Switching to "Never" (0s) after fade-out restores subtitle visibility
+        tracker.onFadeOutCompleted()
+        val disabled = tracker.onUpdate(true, "1|Testing|", 0, RecognitionStatus.LISTENING, 14_000L)
+        assertEquals(IdleTimerAction.CANCEL, disabled.timerAction)
+        assertFalse(disabled.clearedForSilence)
+        assertTrue(disabled.shouldFadeIn)
+    }
+
+    @Test
+    fun idleSubtitleTracker_pauseClearsAndResumeDoesNotResurrectStaleLine() {
+        val tracker = IdleSubtitleTracker()
+        tracker.onUpdate(true, "1|Old caption|", 3, RecognitionStatus.LISTENING, 1_000L)
+
+        val paused = tracker.onUpdate(true, "1|Old caption|", 3, RecognitionStatus.PAUSED, 2_000L)
+        assertTrue(paused.clearedForSilence)
+        assertEquals(IdleTimerAction.CANCEL, paused.timerAction)
+
+        val resumed = tracker.onUpdate(true, "1|Old caption|", 3, RecognitionStatus.LISTENING, 12_000L)
+        assertTrue(resumed.clearedForSilence)
+        assertEquals(IdleTimerAction.KEEP, resumed.timerAction)
     }
 }

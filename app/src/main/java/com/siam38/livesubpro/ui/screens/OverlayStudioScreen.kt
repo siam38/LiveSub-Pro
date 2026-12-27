@@ -264,6 +264,7 @@ fun OverlayStudioScreen(
                         title = t["Auto-clear idle subtitles"],
                         options = listOf(
                             0 to "Never",
+                            2 to "2 sec",
                             3 to "3 sec",
                             5 to "5 sec",
                             8 to "8 sec",

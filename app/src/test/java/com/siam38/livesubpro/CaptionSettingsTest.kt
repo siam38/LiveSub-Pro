@@ -48,11 +48,11 @@ class CaptionSettingsTest {
     @Test
     fun defaults_broadcastOverlayAndTimeoutSettings() {
         val s = CaptionSettings()
-        assertEquals(5, s.captionClearTimeoutSec)
+        assertEquals(3, s.captionClearTimeoutSec)
         assertEquals(CaptionSettings.UNSET_POSITION, s.overlayX)
         assertEquals(CaptionSettings.UNSET_POSITION, s.overlayY)
         assertEquals("bottom", s.overlayPositionPreset)
-        assertEquals("balanced", s.endpointSensitivity)
+        assertEquals("accurate", s.endpointSensitivity)
         assertEquals("system", s.appThemeMode)
         assertTrue(s.overlayAutoHideControls)
         assertFalse(s.overlayLocked)

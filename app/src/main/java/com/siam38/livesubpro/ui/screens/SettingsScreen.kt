@@ -116,41 +116,6 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Software Updates (dedicated modern updater section)
-            if (BuildConfig.GITHUB_SELF_UPDATE_ENABLED) {
-                Column {
-                    SectionLabel(t["Software Update"])
-                    StudioGroup {
-                        val update = uiState.availableUpdate
-                        val checkState = uiState.updateCheckState
-                        val statusSub = when {
-                            checkState.isChecking -> "Checking GitHub releases…"
-                            update != null -> "${update.releaseName} is ready to download"
-                            checkState.error != null -> "Check failed: ${checkState.error}"
-                            checkState.upToDate -> "${t["Up to date"]} · v${BuildConfig.VERSION_NAME}"
-                            else -> "Installed: v${BuildConfig.VERSION_NAME}"
-                        }
-                        StudioRow(
-                            title = t["Software Update"],
-                            subtitle = statusSub,
-                            icon = Icons.Default.SystemUpdate,
-                            iconTint = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            badgeText = if (update != null) update.tagName else null,
-                            badgeColor = MaterialTheme.colorScheme.primary,
-                            trailingText = if (update == null) "v${BuildConfig.VERSION_NAME}" else null,
-                            onClick = onOpenUpdater
-                        )
-                        StudioDivider(indentStart = true)
-                        StudioSwitchRow(
-                            title = t["Include pre-releases"],
-                            subtitle = "Receive early preview builds published on GitHub Releases",
-                            checked = settings.includePrereleaseUpdates,
-                            onCheckedChange = { viewModel.updateIncludePrereleases(it) }
-                        )
-                    }
-                }
-            }
-
             // Appearance & Interface Language
             Column {
                 SectionLabel(t["Appearance"])
@@ -238,13 +203,15 @@ fun SettingsScreen(
                         options = listOf(
                             "fast" to "${t["Fast"]} (0.35s)",
                             "balanced" to "${t["Balanced"]} (0.50s)",
-                            "accurate" to "${t["Accurate"]} (0.85s)"
+                            "accurate" to "${t["Accurate"]} (0.85s)",
+                            "relaxed" to "Relaxed (1.0s)",
+                            "patient" to "Patient (1.25s)"
                         ),
                         selected = settings.endpointSensitivity,
                         onSelect = { viewModel.updateEndpointSensitivity(it) }
                     )
                     Text(
-                        text = "Controls how quickly a pause finalizes a subtitle cue. Fast suits rapid dialogue; Accurate preserves longer clauses.",
+                        text = "Controls how quickly a pause finalizes a subtitle cue. Default is 0.85s; lower values suit rapid dialogue, higher values preserve longer pauses.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
@@ -445,6 +412,41 @@ fun SettingsScreen(
                         icon = Icons.Default.Info,
                         showChevron = false
                     )
+                }
+            }
+
+            // Software Updates (dedicated modern updater section at bottom of Settings)
+            if (BuildConfig.GITHUB_SELF_UPDATE_ENABLED) {
+                Column {
+                    SectionLabel(t["Software Update"])
+                    StudioGroup {
+                        val update = uiState.availableUpdate
+                        val checkState = uiState.updateCheckState
+                        val statusSub = when {
+                            checkState.isChecking -> "Checking GitHub releases…"
+                            update != null -> "${update.releaseName} is ready to download"
+                            checkState.error != null -> "Check failed: ${checkState.error}"
+                            checkState.upToDate -> "${t["Up to date"]} · v${BuildConfig.VERSION_NAME}"
+                            else -> "Installed: v${BuildConfig.VERSION_NAME}"
+                        }
+                        StudioRow(
+                            title = t["Software Update"],
+                            subtitle = statusSub,
+                            icon = Icons.Default.SystemUpdate,
+                            iconTint = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            badgeText = if (update != null) update.tagName else null,
+                            badgeColor = MaterialTheme.colorScheme.primary,
+                            trailingText = if (update == null) "v${BuildConfig.VERSION_NAME}" else null,
+                            onClick = onOpenUpdater
+                        )
+                        StudioDivider(indentStart = true)
+                        StudioSwitchRow(
+                            title = t["Include pre-releases"],
+                            subtitle = "Receive early preview builds published on GitHub Releases",
+                            checked = settings.includePrereleaseUpdates,
+                            onCheckedChange = { viewModel.updateIncludePrereleases(it) }
+                        )
+                    }
                 }
             }
 

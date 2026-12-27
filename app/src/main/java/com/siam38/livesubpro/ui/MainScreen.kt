@@ -210,6 +210,7 @@ fun MainScreen(
     }
 
     // Unified compatibility gate for unsupported hardware (first launch only)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val specs = uiState.deviceSpecs
     if (specs != null && specs.tier == CompatibilityTier.UNSUPPORTED && !uiState.settings.compatibilityGateDone) {
         AlertDialog(
@@ -255,6 +256,27 @@ fun MainScreen(
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissUnsupportedModal() }) {
                     Text(t["Cancel"])
+                }
+            }
+        )
+    } else if (uiState.legacyPackageInstalled != null && !uiState.legacyUninstallDismissed) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissLegacyUninstallPrompt() },
+            title = { Text("Previous version detected") },
+            text = {
+                Text(
+                    "An older release (${uiState.legacyPackageInstalled}) is still installed. " +
+                        "LiveSub Pro v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.requestUninstallLegacyApp(context) }) {
+                    Text("Uninstall old app")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissLegacyUninstallPrompt() }) {
+                    Text("Later")
                 }
             }
         )

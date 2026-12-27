@@ -9,13 +9,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
-    <!-- Lets AndroidSpeechRecognizerManager check which recognition services are
-         installed (package visibility, Android 11+) before binding to one. -->
+    <!-- Lets AndroidSpeechRecognizerManager check installed recognition services
+         and lets MainViewModel detect legacy v1 installations (package visibility, Android 11+). -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <package android:name="com.charles.livecaptionn" />
+        <package android:name="com.charles.livecaptionn.dev" />
     </queries>
 
     <application

@@ -40,7 +40,9 @@ data class MainUiState(
     val onboardingComplete: Boolean = false,
     val deviceSpecs: DeviceSpecs? = null,
     val showUnsupportedModal: Boolean = false,
-    val showTutorial: Boolean = false
+    val showTutorial: Boolean = false,
+    val legacyPackageInstalled: String? = null,
+    val legacyUninstallDismissed: Boolean = false
 ) {
     /** Languages the user is allowed to pick as the speech source, given the current STT backend. */
     val availableSourceLanguages: List<Language>

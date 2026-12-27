@@ -32,13 +32,13 @@ data class CaptionSettings(
     val overlayTextOutline: Boolean = true,
     val overlayCornerRadiusDp: Int = 16,
     val overlayOriginalAbove: Boolean = true,
-    val captionClearTimeoutSec: Int = 5,
+    val captionClearTimeoutSec: Int = 3,
     val overlayAutoHideControls: Boolean = true,
     val overlayLocked: Boolean = false,
     val overlayPositionPreset: String = "bottom",
 
     // Speech & audio tuning
-    val endpointSensitivity: String = "balanced",
+    val endpointSensitivity: String = "accurate",
     val enableAudioAgc: Boolean = true,
     val enableDcFilter: Boolean = true,
 

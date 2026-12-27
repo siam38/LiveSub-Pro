@@ -25,7 +25,7 @@ data class OverlayUiState(
     val textOutline: Boolean = true,
     val cornerRadiusDp: Int = 16,
     val originalAbove: Boolean = true,
-    val captionClearTimeoutSec: Int = 5,
+    val captionClearTimeoutSec: Int = 3,
     val autoHideControls: Boolean = true,
     val locked: Boolean = false,
     val positionPreset: String = "bottom",
