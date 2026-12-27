@@ -119,7 +119,6 @@ CaptionForegroundService (Ordered final channel + Conflated clause preview + Glo
 - Download the latest signed APK from [Releases](https://github.com/siam38/LiveSub-Pro/releases/latest) or update directly in-app via **Settings → Software Update**.
 - **Android 13+ Restricted Settings:** If *Display over other apps* is greyed out after sideloading, LiveSub Pro includes a built-in step-by-step guide with a 1-tap **Open App Info** shortcut to unlock *Allow restricted settings*.
 - **Upgrading from v1 (`com.charles.livecaptionn`):** LiveSub Pro v2.0 automatically detects any remaining v1 install and offers a 1-tap prompt to uninstall it and reclaim old speech model storage.
-- **CI Release Signing:** Configure `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in GitHub Repository Secrets for persistent release signing across updates.
 
 ---
 
