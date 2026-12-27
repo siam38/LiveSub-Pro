@@ -14,14 +14,51 @@ Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [Live
 
 Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) streaming models, translated on-device with Google ML Kit, and presented in a responsive broadcast subtitle dock — with no account, no subscription, no analytics, and no ads.
 
+<p align="center">
+  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveSub Pro translating Mandarin system audio to English over fullscreen video" width="100%" />
+  <br />
+  <sub>Real-time Mandarin → English system-audio translation over fullscreen video using the Cinema Dark broadcast overlay.</sub>
+</p>
+
+---
+
+## Interface Overview
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center" width="25%">
+        <img src="docs/screenshots/live.jpg" alt="Live workspace" width="200" /><br />
+        <strong>Live</strong><br />
+        <sub>1-tap start, language pair &amp; audio source</sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="docs/screenshots/overlay.jpg" alt="Overlay Studio workspace" width="200" /><br />
+        <strong>Overlay Studio</strong><br />
+        <sub>16:9 live preview, themes, fonts &amp; fade test</sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="docs/screenshots/tools.jpg" alt="Tools workspace" width="200" /><br />
+        <strong>Tools</strong><br />
+        <sub>Speech models, history export, presets &amp; glossary</sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="docs/screenshots/settings.jpg" alt="Settings workspace" width="200" /><br />
+        <strong>Settings</strong><br />
+        <sub>Theme, speech engine, sensitivity &amp; audio DSP</sub>
+      </td>
+    </tr>
+  </table>
+</p>
+
 ---
 
 ## Key Highlights
 
-- **Broadcast-Grade Floating Subtitles with Auto-Fade Silence Clearing** — Subtitles smoothly fade out after a configurable silence timeout (`Off / 3s / 5s / 8s / 12s`) so quiet scenes never stay stuck on the last spoken sentence. Includes progressive clause-boundary previews on every utterance, borderless outline-only mode (`0%` opacity + text shadow), width/alignment/max-lines/corner-radius controls, bilingual stacking order, tap-to-reveal auto-hiding controls (`A-`/`A+`/`CC`/Recent scroll-back copy peek), and pass-through touch lock.
-- **Broadcast Studio UI & Dedicated Settings** — Organized into 4 clean workspaces (**Live**, **Overlay**, **Tools**, **Settings**) with Light/Dark/System themes, a live 16:9 cinema preview, custom presets, case-aware glossary, Quick Settings Tile (`QuickCaptionTileService`), and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports.
-- **Modern In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channel selection, formatted Markdown changelogs, live download speed/progress, SHA-256 package verification, and direct Android installer handoff.
-- **Signal-Conditioned Audio Capture & Configurable Sensitivity** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, sample-rate-invariant AGC, soft limiting, and configurable endpoint sensitivity (`Fast 0.35s` / `Balanced 0.50s` / `Accurate 0.85s`).
+- **Broadcast-Grade Floating Subtitles with Auto-Fade Silence Clearing** — Subtitles smoothly fade out after a configurable silence timeout (`Never / 2s / 3s default / 5s / 8s / 12s`) so quiet scenes never stay stuck on the last spoken sentence. Includes progressive clause-boundary previews on every utterance, borderless **Outline Only** mode (`0%` opacity + drop shadow), **Cinema Dark** & **Broadcast Yellow** presets, width/alignment/max-lines/corner-radius controls, bilingual stacking order, tap-to-reveal auto-hiding controls (`A-`/`A+`/`CC`/Recent scroll-back copy peek), and pass-through touch lock.
+- **Broadcast Studio UI & Dedicated Settings** — Organized into 4 focused workspaces (**Live**, **Overlay**, **Tools**, **Settings**) with Light/Dark/System themes, a live 16:9 cinema preview with interactive fade test, 1-tap presets, case-aware custom glossary, Android Quick Settings Tile (`QuickCaptionTileService`), and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports.
+- **Resilient In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channel selection, formatted Markdown changelogs, live download progress & transfer speed, SHA-256 package verification, direct Android installer handoff, and automatic ETag + non-API GitHub Web/Atom fallback for mobile carrier networks.
+- **Signal-Conditioned Audio Capture & Configurable Sensitivity** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, sample-rate-invariant adaptive gain (AGC), soft limiting, and 5-step endpoint sensitivity (`Fast 0.35s` / `Balanced 0.50s` / `Accurate 0.85s default` / `Relaxed 1.0s` / `Patient 1.25s`).
 - **On-Device & Self-Hosted Engines** — Supports **On-Device Sherpa-ONNX**, **Android Built-in**, and **Remote Whisper** speech recognition alongside **Google ML Kit** (~59 offline languages including Cantonese `yue → zh`) and **LibreTranslate** (with optional API key).
 
 ---
@@ -54,7 +91,7 @@ AudioRecord (Mic / AudioPlaybackCapture 16 kHz Mono PCM16)
 AudioPreprocessor (High-pass DC-blocker + Sample-Rate-Invariant AGC + Soft Limiter)
   │
   ▼
-Sherpa-ONNX 2.0.1 OnlineRecognizer (Configurable 0.35s / 0.50s / 0.85s endpointing)
+Sherpa-ONNX 2.0.1 OnlineRecognizer (Configurable 0.35s / 0.50s / 0.85s / 1.0s / 1.25s endpointing)
   │
   ▼
 PartialHypothesisStabilizer (1..3 word & CJK phrase loop filter + 1-frame jitter hold)
@@ -76,10 +113,12 @@ CaptionForegroundService (Ordered final channel + Conflated clause preview + Glo
 
 ---
 
-## Install & Release Signing
+## Install & Setup
 
 - **Package ID:** `com.siam38.livesubpro` (dev debug builds install side-by-side as `com.siam38.livesubpro.dev`).
-- Download the latest APK from [Releases](https://github.com/siam38/LiveSub-Pro/releases) or update directly in-app via **Settings → Software Update**.
+- Download the latest signed APK from [Releases](https://github.com/siam38/LiveSub-Pro/releases/latest) or update directly in-app via **Settings → Software Update**.
+- **Android 13+ Restricted Settings:** If *Display over other apps* is greyed out after sideloading, LiveSub Pro includes a built-in step-by-step guide with a 1-tap **Open App Info** shortcut to unlock *Allow restricted settings*.
+- **Upgrading from v1 (`com.charles.livecaptionn`):** LiveSub Pro v2.0 automatically detects any remaining v1 install and offers a 1-tap prompt to uninstall it and reclaim old speech model storage.
 - **CI Release Signing:** Configure `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in GitHub Repository Secrets for persistent release signing across updates.
 
 ---
