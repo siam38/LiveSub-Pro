@@ -101,6 +101,7 @@ fun LiveScreen(
     var showSourcePicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
     var showEnginePicker by remember { mutableStateOf(false) }
+    var showRestrictedHelp by remember { mutableStateOf(false) }
 
     val settings = uiState.settings
     val runtime = uiState.runtime
@@ -341,6 +342,12 @@ fun LiveScreen(
                                 badgeText = t["Grant"],
                                 badgeColor = palette.cautionAmber,
                                 onClick = onOpenOverlaySettings
+                            )
+                            StudioDivider(indentStart = true)
+                            StudioRow(
+                                title = "Toggle greyed out? Unlock Restricted Settings",
+                                subtitle = "Android 13+ sideload walkthrough + 1-tap Open App Info",
+                                onClick = { showRestrictedHelp = true }
                             )
                             hasPrev = true
                         }
@@ -664,6 +671,14 @@ fun LiveScreen(
                 showEnginePicker = false
             },
             onDismiss = { showEnginePicker = false }
+        )
+    }
+
+    if (showRestrictedHelp) {
+        com.siam38.livesubpro.ui.components.RestrictedSettingsHelpDialog(
+            onOpenOverlaySettings = onOpenOverlaySettings,
+            onOpenAppInfo = { viewModel.openAppInfoSettings(context) },
+            onDismiss = { showRestrictedHelp = false }
         )
     }
 }

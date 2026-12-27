@@ -233,6 +233,13 @@ fun OnboardingScreen(
                             onClick = if (uiState.micPermissionGranted) null else onRequestAudioPermission
                         )
                     }
+                    if (!uiState.overlayPermissionGranted) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard(
+                            onOpenOverlaySettings = onOpenOverlaySettings,
+                            onOpenAppInfo = { viewModel.openAppInfoSettings(ctx) }
+                        )
+                    }
                 }
 
                 else -> {

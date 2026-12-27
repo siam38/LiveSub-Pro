@@ -113,9 +113,12 @@ fun MainScreen(
             return
         }
         SubRoute.TUTORIAL -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
             TutorialScreen(
                 deviceSpecs = uiState.deviceSpecs,
-                onBack = { subRoute = SubRoute.NONE }
+                onBack = { subRoute = SubRoute.NONE },
+                onOpenOverlaySettings = onOpenOverlaySettings,
+                onOpenAppInfo = { viewModel.openAppInfoSettings(ctx) }
             )
             return
         }

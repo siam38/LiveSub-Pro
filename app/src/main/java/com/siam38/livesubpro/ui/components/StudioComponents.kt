@@ -601,3 +601,161 @@ fun formatSpeed(bytesPerSec: Long): String {
         String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
     }
 }
+
+/**
+ * Step-by-step walkthrough for unlocking Android 13+ "Restricted Settings" when
+ * sideloading the APK from GitHub Releases so "Display over other apps" can be enabled.
+ */
+@Composable
+fun RestrictedSettingsGuideCard(
+    onOpenOverlaySettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalStudioPalette.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = palette.cautionAmberContainer,
+        border = BorderStroke(1.dp, palette.cautionAmber.copy(alpha = 0.38f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Overlay toggle greyed out? (Android 13+ Restricted Settings)",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            RestrictedStepRow("01", "Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup).")
+            RestrictedStepRow("02", "Tap Open App Info below to open LiveSub Pro's Android App Info screen.")
+            RestrictedStepRow("03", "Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics.")
+            RestrictedStepRow("04", "Return here and tap Display over other apps again — the toggle is now unlocked.")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, palette.hairline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenAppInfo)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Open App Info",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenOverlaySettings)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Overlay Settings",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestrictedStepRow(num: String, text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = num,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = LocalStudioPalette.current.cautionAmber
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+fun RestrictedSettingsHelpDialog(
+    onOpenOverlaySettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val t = LocalUiStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Unlock Restricted Settings", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Android 13+ locks \"Display over other apps\" for sideloaded APKs until you allow restricted settings once:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                RestrictedStepRow("01", "Try opening Overlay Settings once so Android registers the blocked permission.")
+                RestrictedStepRow("02", "Tap Open App Info below.")
+                RestrictedStepRow("03", "Tap the ⋮ menu (top-right) → Allow restricted settings, then verify with your screen lock.")
+                RestrictedStepRow("04", "Return to Overlay Settings and enable Display over other apps.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onOpenAppInfo()
+            }) {
+                Text("Open App Info")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    onDismiss()
+                    onOpenOverlaySettings()
+                }) {
+                    Text("Overlay Settings")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(t["Close"])
+                }
+            }
+        }
+    )
+}
+

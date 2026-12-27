@@ -30,6 +30,8 @@ import java.util.Locale
 fun TutorialScreen(
     deviceSpecs: DeviceSpecs?,
     onBack: () -> Unit,
+    onOpenOverlaySettings: (() -> Unit)? = null,
+    onOpenAppInfo: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -87,6 +89,14 @@ fun TutorialScreen(
                         )
                     }
                 }
+            }
+
+            if (onOpenOverlaySettings != null && onOpenAppInfo != null) {
+                SectionLabel("Android 13+ Sideloaded APK Fix")
+                com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard(
+                    onOpenOverlaySettings = onOpenOverlaySettings,
+                    onOpenAppInfo = onOpenAppInfo
+                )
             }
 
             SectionLabel("Quick Walkthrough")

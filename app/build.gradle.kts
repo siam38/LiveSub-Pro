@@ -48,14 +48,16 @@ val hasReleaseSigning: Boolean =
         releaseKeyAlias != null &&
         releaseKeyPassword != null
 
-// CI builds encode GitHub's run number into versionCode so the app's build
-// number matches the release tag (v1.0.<run_number>). Local dev builds get 1.
-// Explicit env overrides (ANDROID_VERSION_CODE / ANDROID_VERSION_NAME) allow
-// manual release workflows to set a high monotonic version code.
-val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-val appVersionCode: Int = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: ciRunNumber
-val appVersionName: String = System.getenv("ANDROID_VERSION_NAME")
-    ?: "1.0.$appVersionCode"
+// Base semantic version for LiveSub Pro v2.x. Local builds default to 2.0.0
+// (debug suffix adds "-dev" -> 2.0.0-dev); CI builds can inject explicit
+// ANDROID_VERSION_NAME / ANDROID_VERSION_CODE or derive 2.0.<run_number>.
+val baseMajor = 2
+val baseMinor = 0
+val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+val appVersionCode: Int = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
+    ?: (baseMajor * 100_000 + baseMinor * 1_000 + ciRunNumber.coerceAtLeast(1))
+val appVersionName: String = System.getenv("ANDROID_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: if (ciRunNumber > 0) "$baseMajor.$baseMinor.$ciRunNumber" else "$baseMajor.$baseMinor.0"
 
 android {
     namespace = "com.siam38.livesubpro"
