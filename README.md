@@ -1,6 +1,6 @@
 # LiveSub Pro
 
-Live subtitles for Android. Watch a video, drama, lecture or stream in another language and read it in yours, in a floating box over any app.
+Live subtitles and real-time translation for Android. Watch a video, drama, lecture, or stream and read live captions—either directly in the spoken language or translated into yours—in a floating overlay over any app.
 
 Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [LiveCaptionN](https://github.com/chartmann1590/LiveTranscribe-Android) by [Charles Hartmann](https://github.com/chartmann1590).
 
@@ -12,12 +12,18 @@ Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [Live
 [![Sherpa-ONNX](https://img.shields.io/badge/Sherpa--ONNX-2.0.1-0f766e)](https://github.com/k2-fsa/sherpa-onnx)
 [![APK size](https://img.shields.io/badge/APK-~53%20MB-334155)](https://github.com/siam38/LiveSub-Pro/releases/latest)
 
-Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) streaming models, translated on-device with Google ML Kit, and presented in a responsive broadcast subtitle dock — with no account, no subscription, no analytics, and no ads.
+Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) streaming models, optionally translated on-device with Google ML Kit, and rendered in a customizable floating subtitle dock—with no account, no subscription, no analytics, and no ads.
 
 <p align="center">
-  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveSub Pro translating Mandarin system audio to English over fullscreen video" width="100%" />
+  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveSub Pro showing clean floating subtitles over fullscreen video" width="100%" />
   <br />
-  <sub>Real-time Mandarin → English system-audio translation over fullscreen video using the Cinema Dark broadcast overlay.</sub>
+  <sub>Real-time Mandarin → English system-audio subtitles over fullscreen video with controls auto-hidden.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overlay-controls.jpg" alt="LiveSub Pro expanded floating overlay controls with resize handles, quick toggles, and snap guide" width="100%" />
+  <br />
+  <sub>Tap the subtitle bar to reveal live controls (<code>A-</code>/<code>A+</code>, <code>TR</code>, <code>CC</code>, <code>Fit</code>, <code>Bg</code>, <code>Recent</code>), edge resize handles, and snap-to-center guides.</sub>
 </p>
 
 ---
@@ -30,7 +36,7 @@ Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https
       <td align="center" width="25%">
         <img src="docs/screenshots/live.jpg" alt="Live workspace" width="200" /><br />
         <strong>Live</strong><br />
-        <sub>1-tap start, language pair &amp; audio source</sub>
+        <sub>1-tap start, Translate / Captions Only &amp; audio source</sub>
       </td>
       <td align="center" width="25%">
         <img src="docs/screenshots/overlay.jpg" alt="Overlay Studio workspace" width="200" /><br />
@@ -45,7 +51,7 @@ Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https
       <td align="center" width="25%">
         <img src="docs/screenshots/settings.jpg" alt="Settings workspace" width="200" /><br />
         <strong>Settings</strong><br />
-        <sub>Theme, speech engine, sensitivity &amp; audio DSP</sub>
+        <sub>App language, theme, speech engine &amp; audio DSP</sub>
       </td>
     </tr>
   </table>
@@ -55,11 +61,12 @@ Speech is conditioned and recognized **on your device** with [Sherpa-ONNX](https
 
 ## Key Highlights
 
-- **Broadcast-Grade Floating Subtitles with Auto-Fade Silence Clearing** — Subtitles smoothly fade out after a configurable silence timeout (`Never / 2s / 3s default / 5s / 8s / 12s`) so quiet scenes never stay stuck on the last spoken sentence. Includes progressive clause-boundary previews on every utterance, borderless **Outline Only** mode (`0%` opacity + drop shadow), **Cinema Dark** & **Broadcast Yellow** presets, width/alignment/max-lines/corner-radius controls, bilingual stacking order, tap-to-reveal auto-hiding controls (`A-`/`A+`/`CC`/Recent scroll-back copy peek), and pass-through touch lock.
-- **Broadcast Studio UI & Dedicated Settings** — Organized into 4 focused workspaces (**Live**, **Overlay**, **Tools**, **Settings**) with Light/Dark/System themes, a live 16:9 cinema preview with interactive fade test, 1-tap presets, case-aware custom glossary, Android Quick Settings Tile (`QuickCaptionTileService`), and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports.
-- **Resilient In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channel selection, formatted Markdown changelogs, live download progress & transfer speed, SHA-256 package verification, direct Android installer handoff, and automatic ETag + non-API GitHub Web/Atom fallback for mobile carrier networks.
-- **Signal-Conditioned Audio Capture & Configurable Sensitivity** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, sample-rate-invariant adaptive gain (AGC), soft limiting, and 5-step endpoint sensitivity (`Fast 0.35s` / `Balanced 0.50s` / `Accurate 0.85s default` / `Relaxed 1.0s` / `Patient 1.25s`).
-- **On-Device & Self-Hosted Engines** — Supports **On-Device Sherpa-ONNX**, **Android Built-in**, and **Remote Whisper** speech recognition alongside **Google ML Kit** (~59 offline languages including Cantonese `yue → zh`) and **LibreTranslate** (with optional API key).
+- **Translate or Captions Only Mode** — Switch with one tap between live **Translate** mode and direct **Captions Only** transcription (zero translation overhead) from either the **Live** workspace or the floating overlay's `TR` toggle.
+- **Reworked Floating Subtitle Overlay** — Clean rounded broadcast dock with balanced multi-line wrapping, smooth auto-fade silence clearing (`Never / 2s / 3s default / 5s / 8s / 12s`), drag-to-reposition with center/zone snap guides, side edge resize grips for instant width adjustment, tap-to-reveal HUD (`A-`/`A+`, `TR`, `CC`, `Fit`, `Bg`, `Recent` scroll-back copy peek), and pass-through touch lock.
+- **Automatic App Language & Multi-Language UI** — Automatically follows your Android device language out of the box with **12 instant built-in offline UI packs** (English, Bengali, Chinese, Japanese, Korean, Spanish, French, Hindi, Arabic with RTL layout, Vietnamese, Indonesian, and Russian), plus on-device ML Kit UI localization with local caching for ~47 additional languages.
+- **Broadcast Studio UI & Unified Branding** — Four focused workspaces (**Live**, **Overlay**, **Tools**, **Settings**) with a unified brand mark & launch splash screen, Light/Dark/System themes, a live 16:9 cinema preview with fade test, style presets (**Cinema Dark**, **Broadcast Yellow**, borderless **Outline Only**), custom glossary, Android Quick Settings Tile (`QuickCaptionTileService`), and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports.
+- **Resilient In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channels, Markdown changelogs, live download progress, SHA-256 verification, direct Android installer handoff, and automatic GitHub Web/Atom fallback.
+- **Signal-Conditioned Audio Capture & Flexible Engines** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, adaptive gain (AGC), soft limiting, and 5-step endpoint sensitivity (`0.35s`–`1.25s`). Works with **On-Device Sherpa-ONNX**, **Android Built-in**, and **Remote Whisper** speech engines alongside **Google ML Kit** (~59 offline languages including Cantonese `yue → zh`) and **LibreTranslate**.
 
 ---
 
@@ -99,8 +106,8 @@ PartialHypothesisStabilizer (1..3 word & CJK phrase loop filter + 1-frame jitter
   ▼
 CaptionForegroundService (Ordered final channel + Conflated clause preview + Glossary)
   │
-  ├──► MlKitTranslationRepository / LibreTranslateRepository (Cached offline / LRU)
-  ├──► OverlayController (Broadcast dock with auto-fade silence clear, lock & scroll-back)
+  ├──► MlKitTranslationRepository / LibreTranslateRepository (Bypassed in Captions Only mode)
+  ├──► OverlayController (Resizable broadcast dock with snap guides, HUD controls, auto-fade & lock)
   └──► TranscriptHistoryStore (Debounced atomic JSON store + FileProvider SRT/TXT/JSON)
 ```
 
