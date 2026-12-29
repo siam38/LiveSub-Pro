@@ -60,6 +60,8 @@ fun MainScreen(
     onOpenOverlaySettings: () -> Unit,
     onHistory: () -> Unit,
     openUpdaterSignal: Int = 0,
+    selectedTab: Int? = null,
+    onSelectTab: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -67,7 +69,15 @@ fun MainScreen(
     val palette = LocalStudioPalette.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var localSelectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val activeTab = selectedTab ?: localSelectedTab
+    val setActiveTab: (Int) -> Unit = { index ->
+        if (onSelectTab != null) {
+            onSelectTab(index)
+        } else {
+            localSelectedTab = index
+        }
+    }
     var subRoute by rememberSaveable { mutableStateOf(SubRoute.NONE) }
 
     LaunchedEffect(openUpdaterSignal) {
@@ -135,7 +145,7 @@ fun MainScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (selectedTab) {
+            when (activeTab) {
                 0 -> LiveScreen(
                     uiState = uiState,
                     viewModel = viewModel,
@@ -172,10 +182,10 @@ fun MainScreen(
             tonalElevation = 0.dp
         ) {
             tabs.forEachIndexed { index, (label, icon) ->
-                val selected = selectedTab == index
+                val selected = activeTab == index
                 NavigationBarItem(
                     selected = selected,
-                    onClick = { selectedTab = index },
+                    onClick = { setActiveTab(index) },
                     icon = {
                         Box {
                             Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(22.dp))
