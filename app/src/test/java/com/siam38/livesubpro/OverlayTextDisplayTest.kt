@@ -226,4 +226,56 @@ class OverlayTextDisplayTest {
         assertTrue(resumed.clearedForSilence)
         assertEquals(IdleTimerAction.KEEP, resumed.timerAction)
     }
+
+    @Test
+    fun computeOverlayTextDisplay_captionsOnlyHidesSecondaryOriginalLine() {
+        val ui = OverlayUiState(
+            originalText = "Source line",
+            transcriptText = "Displayed line",
+            showOriginal = true,
+            translationEnabled = false
+        )
+        val display = computeOverlayTextDisplay(ui)
+        assertFalse(display.showOriginal)
+    }
+
+    @Test
+    fun fitSubtitleTailToLineLimit_trimsWholeLeadingWordsWithoutEllipsisOrMidWordSlicing() {
+        val longLine = "he was walking down the quiet street and he is sad for no reason at all today"
+        // Simulate a narrow box that fits ~22 chars per line across 2 lines (<= 44 chars total)
+        val fitted = com.siam38.livesubpro.overlay.fitSubtitleTailToLineLimit(
+            text = longLine,
+            maxLines = 2
+        ) { candidate ->
+            // Simple word-wrap line counter at 22-char line width
+            var lines = 1
+            var lineLen = 0
+            for (word in candidate.split(' ')) {
+                val add = if (lineLen == 0) word.length else word.length + 1
+                if (lineLen + add > 22 && lineLen > 0) {
+                    lines++
+                    lineLen = word.length
+                } else {
+                    lineLen += add
+                }
+            }
+            lines
+        }
+        assertFalse("Should never inject broken ellipsis", fitted.contains("..."))
+        assertTrue("Should keep the newest trailing words intact", fitted.endsWith("reason at all today"))
+        assertTrue("Should start on a whole word boundary", longLine.endsWith(fitted))
+    }
+
+    @Test
+    fun fitSubtitleTailToLineLimit_handlesSpaceLessCjkTailCleanly() {
+        val cjk = "今天下午三点我们在三楼大会议室讨论新版本上线计划"
+        val fitted = com.siam38.livesubpro.overlay.fitSubtitleTailToLineLimit(
+            text = cjk,
+            maxLines = 2
+        ) { candidate ->
+            ((candidate.length + 7) / 8).coerceAtLeast(1)
+        }
+        assertEquals(16, fitted.length)
+        assertTrue(cjk.endsWith(fitted))
+    }
 }

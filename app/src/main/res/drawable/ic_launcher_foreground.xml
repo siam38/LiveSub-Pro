@@ -1,45 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer glow halo behind the bubble -->
+    <!-- Broadcast cinema frame container (strictly inside 66dp adaptive safe zone) -->
     <path
-        android:pathData="M54,22m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0"
-        android:fillColor="#14FFFFFF" />
+        android:pathData="M34,32 H74 Q82,32 82,40 V68 Q82,76 74,76 H34 Q26,76 26,68 V40 Q26,32 34,32 Z"
+        android:fillColor="#18FFFFFF"
+        android:strokeWidth="2.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="32"
+                android:endX="82"
+                android:endY="76">
+                <item android:offset="0" android:color="#60A5FA" />
+                <item android:offset="1" android:color="#38BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Speech bubble body (rounded rect + tail) -->
+    <!-- Live broadcast status dot (top-right inside frame) -->
     <path
-        android:pathData="M32,28
-                          H76
-                          Q88,28 88,40
-                          V62
-                          Q88,74 76,74
-                          H50
-                          L38,86
-                          L38,74
-                          H32
-                          Q20,74 20,62
-                          V40
-                          Q20,28 32,28
-                          Z"
+        android:pathData="M73.5,40.5m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0"
+        android:fillColor="#4ADE80" />
+
+    <!-- Live audio equalizer bars (upper center) -->
+    <path
+        android:pathData="M43.5,43 a2.2,2.2 0,0 1,2.2 2.2 v6.6 a2.2,2.2 0,0 1,-4.4 0 v-6.6 a2.2,2.2 0,0 1,2.2 -2.2 z"
+        android:fillColor="#38BDF8" />
+    <path
+        android:pathData="M51.5,38.5 a2.3,2.3 0,0 1,2.3 2.3 v11.2 a2.3,2.3 0,0 1,-4.6 0 v-11.2 a2.3,2.3 0,0 1,2.3 -2.3 z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M59.5,42 a2.2,2.2 0,0 1,2.2 2.2 v7.6 a2.2,2.2 0,0 1,-4.4 0 v-7.6 a2.2,2.2 0,0 1,2.2 -2.2 z"
+        android:fillColor="#60A5FA" />
+
+    <!-- Primary broadcast subtitle bar -->
+    <path
+        android:pathData="M35,59 h38 a2.3,2.3 0,0 1,2.3 2.3 v0.4 a2.3,2.3 0,0 1,-2.3 2.3 h-38 a2.3,2.3 0,0 1,-2.3 -2.3 v-0.4 a2.3,2.3 0,0 1,2.3 -2.3 z"
         android:fillColor="#FFFFFF" />
 
-    <!-- Caption bar line 1 -->
+    <!-- Secondary translated subtitle bar -->
     <path
-        android:pathData="M28,38 h52 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h-52 a2,2 0 0 1 -2,-2 v-4 a2,2 0 0 1 2,-2 z"
-        android:fillColor="#6366F1" />
-
-    <!-- Caption bar line 2 -->
-    <path
-        android:pathData="M28,50 h44 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h-44 a2,2 0 0 1 -2,-2 v-4 a2,2 0 0 1 2,-2 z"
-        android:fillColor="#8B5CF6" />
-
-    <!-- Caption bar line 3 -->
-    <path
-        android:pathData="M28,62 h36 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h-36 a2,2 0 0 1 -2,-2 v-4 a2,2 0 0 1 2,-2 z"
-        android:fillColor="#A78BFA" />
-
+        android:pathData="M41,66.5 h26 a2.0,2.0 0,0 1,2.0 2.0 v0.2 a2.0,2.0 0,0 1,-2.0 2.0 h-26 a2.0,2.0 0,0 1,-2.0 -2.0 v-0.2 a2.0,2.0 0,0 1,2.0 -2.0 z"
+        android:fillColor="#93C5FD" />
 </vector>

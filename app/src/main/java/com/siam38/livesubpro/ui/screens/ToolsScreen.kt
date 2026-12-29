@@ -158,7 +158,11 @@ fun ToolsScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "${profile.sourceLanguage.uppercase()} → ${profile.targetLanguage.uppercase()} · ${profile.textSizeSp.toInt()}sp",
+                                                text = if (profile.translationEnabled && !profile.sourceLanguage.equals(profile.targetLanguage, ignoreCase = true)) {
+                                                    "${profile.sourceLanguage.uppercase()} → ${profile.targetLanguage.uppercase()} · ${profile.textSizeSp.toInt()}sp"
+                                                } else {
+                                                    "${profile.sourceLanguage.uppercase()} (Direct) · ${profile.textSizeSp.toInt()}sp"
+                                                },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -260,13 +264,19 @@ fun ToolsScreen(
 
     if (showAddPreset) {
         var name by remember { mutableStateOf("") }
+        val sNow = uiState.settings
+        val modeSummary = if (sNow.translationEnabled) {
+            "${sNow.sourceLanguageCode.uppercase()} → ${sNow.targetLanguageCode.uppercase()}"
+        } else {
+            "${sNow.sourceLanguageCode.uppercase()} (Captions Only)"
+        }
         AlertDialog(
             onDismissRequest = { showAddPreset = false },
             title = { Text("Save Preset") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Saves ${uiState.settings.sourceLanguageCode.uppercase()} → ${uiState.settings.targetLanguageCode.uppercase()}, ${uiState.settings.textSizeSp.toInt()}sp, bilingual=${uiState.settings.showOriginal}.",
+                        text = "Saves $modeSummary, ${sNow.textSizeSp.toInt()}sp.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -274,7 +284,7 @@ fun ToolsScreen(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text("Preset name") },
-                        placeholder = { Text("e.g. Anime JP→EN") },
+                        placeholder = { Text("e.g. English Talks or Anime JP→EN") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -293,7 +303,8 @@ fun ToolsScreen(
                             sourceLanguage = s.sourceLanguageCode,
                             targetLanguage = s.targetLanguageCode,
                             textSizeSp = s.textSizeSp,
-                            showOriginal = s.showOriginal
+                            showOriginal = s.showOriginal,
+                            translationEnabled = s.translationEnabled
                         )
                         scope.launch {
                             viewModel.container.captionProfiles.save(next)

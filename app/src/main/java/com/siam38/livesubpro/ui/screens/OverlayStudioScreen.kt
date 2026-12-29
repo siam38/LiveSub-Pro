@@ -279,26 +279,28 @@ fun OverlayStudioScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                     )
-                    StudioDivider()
-                    StudioSwitchRow(
-                        title = t["Show original text"],
-                        subtitle = "Display spoken source language alongside translation",
-                        checked = settings.showOriginal,
-                        onCheckedChange = { viewModel.updateShowOriginal(it) }
-                    )
-                    if (settings.showOriginal) {
+                    if (settings.translationEnabled) {
                         StudioDivider()
                         StudioSwitchRow(
-                            title = t["Original above translation"],
-                            subtitle = "Off places original text below the translated line",
-                            checked = settings.overlayOriginalAbove,
-                            onCheckedChange = { viewModel.updateOverlayOriginalAbove(it) }
+                            title = t["Show original text"],
+                            subtitle = "Display spoken source language alongside translation",
+                            checked = settings.showOriginal,
+                            onCheckedChange = { viewModel.updateShowOriginal(it) }
                         )
+                        if (settings.showOriginal) {
+                            StudioDivider()
+                            StudioSwitchRow(
+                                title = t["Original above translation"],
+                                subtitle = "Off places original text below the translated line",
+                                checked = settings.overlayOriginalAbove,
+                                onCheckedChange = { viewModel.updateOverlayOriginalAbove(it) }
+                            )
+                        }
                     }
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Auto-hide overlay controls"],
-                        subtitle = "Tap subtitle box to reveal quick toolbar; hides automatically after 4s",
+                        subtitle = "Tap subtitle box to reveal quick toolbar; hides automatically after 4.5s",
                         checked = settings.overlayAutoHideControls,
                         onCheckedChange = { viewModel.updateOverlayAutoHideControls(it) }
                     )
@@ -367,7 +369,7 @@ private fun CinemaSubtitlePreview(
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF151A24), Color(0xFF232C3D), Color(0xFF10141D))
+                    colors = listOf(Color(0xFF101622), Color(0xFF1B2638), Color(0xFF0C1018))
                 )
             )
             .border(1.dp, LocalStudioPalette.current.hairline, RoundedCornerShape(16.dp))
@@ -381,15 +383,22 @@ private fun CinemaSubtitlePreview(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val previewRoute = if (settings.translationEnabled &&
+                !settings.sourceLanguageCode.equals(settings.targetLanguageCode, ignoreCase = true)
+            ) {
+                "${settings.sourceLanguageCode.uppercase()} → ${settings.targetLanguageCode.uppercase()}"
+            } else {
+                "${settings.sourceLanguageCode.uppercase()} · DIRECT"
+            }
             Text(
-                text = "PREVIEW · ${settings.sourceLanguageCode.uppercase()} → ${settings.targetLanguageCode.uppercase()}",
+                text = "PREVIEW · $previewRoute",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = Color.White.copy(alpha = 0.55f)
+                color = Color.White.copy(alpha = 0.62f)
             )
             Text(
                 text = if (settings.captionClearTimeoutSec > 0) "Auto-fade ${settings.captionClearTimeoutSec}s" else "Persistent",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = Color.White.copy(alpha = 0.55f)
+                color = Color.White.copy(alpha = 0.62f)
             )
         }
 
@@ -417,8 +426,9 @@ private fun CinemaSubtitlePreview(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                val showOrigPreview = settings.translationEnabled && settings.showOriginal
                 val origBlock: @Composable () -> Unit = {
-                    if (settings.showOriginal) {
+                    if (showOrigPreview) {
                         Text(
                             text = "今天下午三点在会议室见。",
                             color = secondaryColor,

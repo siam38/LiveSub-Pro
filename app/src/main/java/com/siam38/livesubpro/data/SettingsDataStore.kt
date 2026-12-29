@@ -34,6 +34,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             val next = transform(curr)
             p[SOURCE] = next.sourceLanguageCode
             p[TARGET] = next.targetLanguageCode
+            p[TRANSLATION_ENABLED] = next.translationEnabled
             p[AUTO_DETECT] = next.autoDetectSource
             p[TEXT_SIZE] = next.textSizeSp.coerceIn(12f, 40f)
             p[OPACITY] = next.overlayOpacity.coerceIn(0f, 1f)
@@ -88,6 +89,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
         return CaptionSettings(
             sourceLanguageCode = this[SOURCE] ?: defaults.sourceLanguageCode,
             targetLanguageCode = this[TARGET] ?: defaults.targetLanguageCode,
+            translationEnabled = this[TRANSLATION_ENABLED] ?: defaults.translationEnabled,
             autoDetectSource = this[AUTO_DETECT] ?: defaults.autoDetectSource,
             textSizeSp = (this[TEXT_SIZE] ?: defaults.textSizeSp).coerceIn(12f, 40f),
             overlayOpacity = (this[OPACITY] ?: defaults.overlayOpacity).coerceIn(0f, 1f),
@@ -136,6 +138,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
     private companion object {
         val SOURCE = stringPreferencesKey("source")
         val TARGET = stringPreferencesKey("target")
+        val TRANSLATION_ENABLED = booleanPreferencesKey("translation_enabled")
         val AUTO_DETECT = booleanPreferencesKey("auto_detect")
         val TEXT_SIZE = floatPreferencesKey("text_size")
         val OPACITY = floatPreferencesKey("opacity")

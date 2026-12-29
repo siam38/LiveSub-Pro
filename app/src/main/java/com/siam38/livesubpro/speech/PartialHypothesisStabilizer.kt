@@ -28,11 +28,13 @@ class PartialHypothesisStabilizer(
     }
 
     /**
-     * Cleans a final transcript segment (collapses repetition loops and whitespace).
+     * Cleans a final transcript segment (collapses repetition loops, whitespace, and ALL-CAPS ASR).
      */
     @Synchronized
     fun cleanFinal(rawText: String): String {
-        val cleaned = collapseRepetitionLoops(normalizeWhitespace(rawText))
+        val cleaned = AsrTextNormalizer.normalizeAllCapsAsr(
+            collapseRepetitionLoops(normalizeWhitespace(rawText))
+        )
         resetUtterance()
         return cleaned
     }
@@ -42,7 +44,9 @@ class PartialHypothesisStabilizer(
      */
     @Synchronized
     fun stabilizePartial(rawText: String): String {
-        val normalized = collapseRepetitionLoops(normalizeWhitespace(rawText))
+        val normalized = AsrTextNormalizer.normalizeAllCapsAsr(
+            collapseRepetitionLoops(normalizeWhitespace(rawText))
+        )
         if (normalized.isEmpty()) return ""
 
         val prev = lastStablePartial

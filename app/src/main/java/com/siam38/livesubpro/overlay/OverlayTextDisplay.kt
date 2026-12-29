@@ -20,7 +20,7 @@ fun computeOverlayTextDisplay(ui: OverlayUiState): OverlayTextDisplay {
 
     val isIdentical = cleanOriginal.isNotBlank() &&
         cleanOriginal.equals(cleanTranslated, ignoreCase = true)
-    val showOriginal = ui.showOriginal && cleanOriginal.isNotBlank() && !isIdentical
+    val showOriginal = ui.translationEnabled && ui.showOriginal && cleanOriginal.isNotBlank() && !isIdentical
     val scaledOriginalSize = (ui.textSizeSp * 0.78f).coerceIn(12f, 20f)
     return OverlayTextDisplay(
         showOriginal = showOriginal,
@@ -30,6 +30,56 @@ fun computeOverlayTextDisplay(ui: OverlayUiState): OverlayTextDisplay {
         translatedTextSizeSp = ui.textSizeSp,
         livePartialText = cleanPartial
     )
+}
+
+/**
+ * Cleanly trims a long live subtitle from the front along whole-word boundaries (or
+ * character boundaries for space-less CJK runs) so the newest spoken words fit cleanly
+ * inside [maxLines] without Android's broken multi-line `TruncateAt.START` `...` glitch.
+ */
+internal fun fitSubtitleTailToLineLimit(
+    text: String,
+    maxLines: Int,
+    measureLineCount: (String) -> Int
+): String {
+    val clean = text.trim()
+    if (clean.isEmpty() || maxLines <= 0) return clean
+    if (measureLineCount(clean) <= maxLines) return clean
+
+    val words = clean.split(' ').filter { it.isNotEmpty() }
+    if (words.size > 1) {
+        // Binary search for the smallest starting word index whose trailing slice fits in maxLines.
+        var lo = 1
+        var hi = words.lastIndex
+        var bestStart = words.lastIndex
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val candidate = words.subList(mid, words.size).joinToString(" ")
+            if (measureLineCount(candidate) <= maxLines) {
+                bestStart = mid
+                hi = mid - 1
+            } else {
+                lo = mid + 1
+            }
+        }
+        return words.subList(bestStart, words.size).joinToString(" ")
+    }
+
+    // Space-less script (e.g. continuous Chinese/Japanese): binary search character start.
+    var lo = 1
+    var hi = clean.lastIndex
+    var bestStart = clean.lastIndex
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        val candidate = clean.substring(mid)
+        if (measureLineCount(candidate) <= maxLines) {
+            bestStart = mid
+            hi = mid - 1
+        } else {
+            lo = mid + 1
+        }
+    }
+    return clean.substring(bestStart)
 }
 
 /**

@@ -15,6 +15,7 @@ data class OverlayUiState(
     val minimized: Boolean = false,
     val sourceCode: String = "zh",
     val targetCode: String = "en",
+    val translationEnabled: Boolean = true,
     val statsText: String = "",
     val themeId: String = OverlayThemeCatalog.FREE_THEME_ID,
     val fontId: String = OverlayFontCatalog.FREE_FONT_ID,

@@ -63,6 +63,7 @@ fun StudioTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit = {}
 ) {
     val palette = LocalStudioPalette.current
@@ -75,7 +76,7 @@ fun StudioTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 58.dp)
                 .padding(horizontal = if (onBack != null) 8.dp else 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -88,6 +89,9 @@ fun StudioTopBar(
                     )
                 }
                 Spacer(Modifier.width(4.dp))
+            } else if (leading != null) {
+                leading()
+                Spacer(Modifier.width(10.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -134,7 +138,7 @@ fun StudioGroup(
     val palette = LocalStudioPalette.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, palette.hairline),
         tonalElevation = 0.dp

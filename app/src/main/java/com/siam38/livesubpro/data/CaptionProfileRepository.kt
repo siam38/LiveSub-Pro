@@ -19,7 +19,8 @@ data class CaptionProfile(
     val targetLanguage: String,
     val textSizeSp: Float = 20f,
     val showOriginal: Boolean = true,
-    val proOnly: Boolean = false
+    val proOnly: Boolean = false,
+    val translationEnabled: Boolean = true
 )
 
 interface CaptionProfileRepository {
@@ -91,6 +92,7 @@ class FileCaptionProfileRepository private constructor(private val file: File) :
         .put("size", p.textSizeSp)
         .put("original", p.showOriginal)
         .put("pro", p.proOnly)
+        .put("translate", p.translationEnabled)
 
     private fun fromJson(o: JSONObject) = CaptionProfile(
         id = o.optString("id").ifBlank { newTranscriptId() },
@@ -99,6 +101,7 @@ class FileCaptionProfileRepository private constructor(private val file: File) :
         targetLanguage = o.optString("target"),
         textSizeSp = o.optDouble("size", 20.0).toFloat(),
         showOriginal = o.optBoolean("original", true),
-        proOnly = o.optBoolean("pro", false)
+        proOnly = o.optBoolean("pro", false),
+        translationEnabled = o.optBoolean("translate", true)
     )
 }

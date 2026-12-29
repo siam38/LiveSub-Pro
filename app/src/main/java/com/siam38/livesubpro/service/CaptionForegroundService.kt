@@ -254,10 +254,10 @@ class CaptionForegroundService : Service() {
     private fun observeLiveSettingsChanges(@Suppress("UNUSED_PARAMETER") initial: CaptionSettings) {
         serviceScope.launch {
             app.container.settingsRepository.settingsFlow
-                .map { it.overlayLocked }
+                .map { it.overlayLocked to it.translationEnabled }
                 .distinctUntilChanged()
-                .collectLatest { locked ->
-                    refreshNotification(locked)
+                .collectLatest { (locked, translateOn) ->
+                    refreshNotification(locked, translateOn)
                 }
         }
         serviceScope.launch {
@@ -513,6 +513,7 @@ class CaptionForegroundService : Service() {
         minimized = settings.overlayMinimized,
         sourceCode = settings.sourceLanguageCode,
         targetCode = settings.targetLanguageCode,
+        translationEnabled = settings.translationEnabled,
         statsText = overlayStatsText(runtime),
         themeId = settings.overlayThemeId,
         fontId = settings.overlayFontId,
@@ -579,8 +580,9 @@ class CaptionForegroundService : Service() {
             val prevJob = previewTranslationJob
             previewTranslationJob = serviceScope.launch(Dispatchers.Default) {
                 val s = app.container.settingsRepository.settingsFlow.first()
-                val isSameLanguage = s.sourceLanguageCode.trim().equals(s.targetLanguageCode.trim(), ignoreCase = true)
-                if (isSameLanguage || shouldEarlyTranslate) {
+                val directOnly = !s.translationEnabled ||
+                    s.sourceLanguageCode.trim().equals(s.targetLanguageCode.trim(), ignoreCase = true)
+                if (directOnly || shouldEarlyTranslate) {
                     prevJob?.cancel()
                     val key = "$lineId|$text|preview"
                     if (key != lastQueuedKey) {
@@ -603,11 +605,12 @@ class CaptionForegroundService : Service() {
         val captionSettings = app.container.settingsRepository.settingsFlow.first()
         val glossaryEntries = app.container.glossary.list()
         val preGlossaryText = applyGlossary(request.text, glossaryEntries)
-        val isSameLanguage = captionSettings.sourceLanguageCode.trim()
-            .equals(captionSettings.targetLanguageCode.trim(), ignoreCase = true)
+        val directOnly = !captionSettings.translationEnabled ||
+            captionSettings.sourceLanguageCode.trim()
+                .equals(captionSettings.targetLanguageCode.trim(), ignoreCase = true)
 
         val translateStartMs = SystemClock.elapsedRealtime()
-        val rawTranslated = if (isSameLanguage) {
+        val rawTranslated = if (directOnly) {
             preGlossaryText
         } else {
             app.container.translationRepository.translate(
@@ -633,7 +636,7 @@ class CaptionForegroundService : Service() {
         if (captionSessionActive.get()) {
             app.container.runtimeStore.update { state ->
                 val current = state.transcriptLines.any { line -> line.id == request.lineId }
-                if (request.isFinal || isSameLanguage) {
+                if (request.isFinal || directOnly) {
                     state.copy(
                         lastLatencyMs = overallMs ?: state.lastLatencyMs,
                         translatedText = if (current) translatedWithGlossary else state.translatedText,
@@ -657,12 +660,13 @@ class CaptionForegroundService : Service() {
 
         if (request.saveHistory && captionSettings.saveHistory) {
             val resolvedSourceLang = captionSettings.sourceLanguageCode.ifBlank { "auto" }
+            val resolvedTargetLang = if (directOnly) resolvedSourceLang else captionSettings.targetLanguageCode
             app.container.transcriptHistory.add(
                 TranscriptEntry(
                     originalText = request.text,
                     translatedText = translatedWithGlossary,
                     sourceLanguage = resolvedSourceLang,
-                    targetLanguage = captionSettings.targetLanguageCode
+                    targetLanguage = resolvedTargetLang
                 )
             )
         }
@@ -801,15 +805,15 @@ class CaptionForegroundService : Service() {
         serviceScope.cancel()
     }
 
-    private fun refreshNotification(overlayLocked: Boolean) {
+    private fun refreshNotification(overlayLocked: Boolean, translationEnabled: Boolean = true) {
         if (!captionSessionActive.get()) return
         runCatching {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(NOTIF_ID, buildNotification(overlayLocked))
+            nm.notify(NOTIF_ID, buildNotification(overlayLocked, translationEnabled))
         }
     }
 
-    private fun buildNotification(overlayLocked: Boolean): Notification {
+    private fun buildNotification(overlayLocked: Boolean, translationEnabled: Boolean = true): Notification {
         createNotificationChannel()
         val openIntent = Intent(this, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
@@ -828,12 +832,14 @@ class CaptionForegroundService : Service() {
         )
 
         val uiStrings = app.container.uiLocalization.latestStrings()
+        val statusMsg = when {
+            overlayLocked -> uiStrings["Overlay is locked (touch pass-through active)."]
+            translationEnabled -> uiStrings["Listening and translating speech."]
+            else -> "Listening and captioning speech."
+        }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(uiStrings["Captioning in progress"])
-            .setContentText(
-                if (overlayLocked) uiStrings["Overlay is locked (touch pass-through active)."]
-                else uiStrings["Listening and translating speech."]
-            )
+            .setContentText(statusMsg)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pending)
             .setOngoing(true)

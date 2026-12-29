@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,34 +144,59 @@ class MainActivity : ComponentActivity() {
 
                     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                         val loadedSettings = settings
-                        if (loadedSettings == null) {
-                            Box(modifier = Modifier.fillMaxSize())
-                        } else if (!loadedSettings.onboardingComplete) {
-                            OnboardingScreen(
-                                viewModel = vm,
-                                onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
-                                onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-                                if (showHistory) {
-                                    HistoryScreen(
-                                        historyStore = app.container.transcriptHistory,
-                                        onBack = { showHistory = false },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    MainScreen(
-                                        viewModel = vm,
-                                        onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
-                                        onStart = { startCaptioning() },
-                                        onStop = { stopCaptionService() },
-                                        onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
-                                        onHistory = { showHistory = true },
-                                        openUpdaterSignal = openUpdaterSignal.intValue,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        androidx.compose.animation.Crossfade(
+                            targetState = loadedSettings,
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 260),
+                            label = "launchCrossfade"
+                        ) { resolvedSettings ->
+                            if (resolvedSettings == null) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        androidx.compose.foundation.Image(
+                                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_brand_mark),
+                                            contentDescription = "LiveSub Pro",
+                                            modifier = Modifier.size(84.dp)
+                                        )
+                                        androidx.compose.material3.Text(
+                                            text = "LiveSub Pro",
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                    }
+                                }
+                            } else if (!resolvedSettings.onboardingComplete) {
+                                OnboardingScreen(
+                                    viewModel = vm,
+                                    onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
+                                    onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+                                    if (showHistory) {
+                                        HistoryScreen(
+                                            historyStore = app.container.transcriptHistory,
+                                            onBack = { showHistory = false },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        MainScreen(
+                                            viewModel = vm,
+                                            onRequestAudioPermission = { requestAudioPermission(startAfterGrant = false) },
+                                            onStart = { startCaptioning() },
+                                            onStop = { stopCaptionService() },
+                                            onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
+                                            onHistory = { showHistory = true },
+                                            openUpdaterSignal = openUpdaterSignal.intValue,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -145,6 +145,13 @@ fun LiveScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["LiveSub Pro"],
+            leading = {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = com.siam38.livesubpro.R.drawable.ic_brand_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp)
+                )
+            },
             actions = {
                 StudioStatusPill(
                     label = pillLabel,
@@ -254,10 +261,39 @@ fun LiveScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val activeModeSummary = buildString {
+                        if (settings.translationEnabled) {
+                            append("$sourceLangName → $targetLangName")
+                        } else {
+                            append("$sourceLangName · Captions Only")
+                        }
+                        append("  ·  ")
+                        append(if (settings.audioSource == AudioSource.SYSTEM) t["System Audio"] else t["Microphone"])
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = activeModeSummary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (settings.captionClearTimeoutSec > 0) "Auto-fade ${settings.captionClearTimeoutSec}s" else "Persistent",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
                     Button(
                         onClick = { if (isLive) onStop() else onStart() },
                         enabled = isLive || readyToStart,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isLive) palette.liveRed else MaterialTheme.colorScheme.primary,
                             contentColor = if (isLive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
@@ -442,76 +478,94 @@ fun LiveScreen(
                 }
             }
 
-            // Language Pair Card
+            // Mode & Languages Card
             Column {
-                SectionLabel(t["Languages"])
+                SectionLabel("Mode & Languages")
+                StudioSegmentedBar(
+                    options = listOf(
+                        true to "Translate",
+                        false to "Captions Only"
+                    ),
+                    selected = settings.translationEnabled,
+                    onSelect = { viewModel.updateTranslationEnabled(it) }
+                )
+                Spacer(Modifier.height(10.dp))
                 StudioGroup {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
+                    if (settings.translationEnabled) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { showSourcePicker = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = t["Source (spoken)"],
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = sourceLangName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showSourcePicker = true }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = t["Source (spoken)"],
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = sourceLangName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                        IconButton(
-                            onClick = { viewModel.swapLanguages() },
-                            enabled = canSwap,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(palette.surfaceSubtle)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = t["Swap"],
-                                tint = if (canSwap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                            IconButton(
+                                onClick = { viewModel.swapLanguages() },
+                                enabled = canSwap,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.surfaceSubtle)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = t["Swap"],
+                                    tint = if (canSwap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { showTargetPicker = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text(
-                                text = t["Target (translation)"],
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = targetLangName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showTargetPicker = true }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = t["Target (translation)"],
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = targetLangName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
+                    } else {
+                        StudioRow(
+                            title = "Spoken language",
+                            subtitle = "Direct live captions · no translation, lowest latency",
+                            trailingText = sourceLangName,
+                            onClick = { showSourcePicker = true }
+                        )
                     }
 
                     if (settings.sttBackend != SttBackend.LOCAL_SHERPA) {
@@ -612,15 +666,17 @@ fun LiveScreen(
                                 recent.forEachIndexed { idx, line ->
                                     if (idx > 0) StudioDivider()
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        if (line.originalText.isNotBlank()) {
+                                        val primary = line.translatedText.ifBlank {
+                                            if (!line.isFinal) runtime.previewTranslatedText else ""
+                                        }
+                                        val showOrigLine = line.originalText.isNotBlank() &&
+                                            !line.originalText.equals(primary, ignoreCase = true)
+                                        if (showOrigLine) {
                                             Text(
                                                 text = line.originalText,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                        }
-                                        val primary = line.translatedText.ifBlank {
-                                            if (!line.isFinal) runtime.previewTranslatedText else ""
                                         }
                                         if (primary.isNotBlank()) {
                                             Text(

@@ -5,6 +5,7 @@ import com.siam38.livesubpro.BuildConfig
 data class CaptionSettings(
     val sourceLanguageCode: String = "zh",
     val targetLanguageCode: String = "en",
+    val translationEnabled: Boolean = true,
     val autoDetectSource: Boolean = false,
     val textSizeSp: Float = 22f,
     val overlayOpacity: Float = 0.72f,

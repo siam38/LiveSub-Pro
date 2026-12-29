@@ -286,6 +286,10 @@ class MainViewModel(
         viewModelScope.launch { container.settingsRepository.update { it.copy(targetLanguageCode = code) } }
     }
 
+    fun updateTranslationEnabled(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.update { it.copy(translationEnabled = enabled) } }
+    }
+
     fun swapLanguages() {
         viewModelScope.launch {
             container.settingsRepository.update { current ->
@@ -463,6 +467,7 @@ class MainViewModel(
                 current.copy(
                     sourceLanguageCode = validSource,
                     targetLanguageCode = profile.targetLanguage,
+                    translationEnabled = profile.translationEnabled,
                     textSizeSp = profile.textSizeSp,
                     showOriginal = profile.showOriginal
                 )

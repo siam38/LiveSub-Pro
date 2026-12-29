@@ -205,8 +205,13 @@ fun HistoryScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val langLabel = if (entry.sourceLanguage.equals(entry.targetLanguage, ignoreCase = true)) {
+                                    entry.sourceLanguage.uppercase(Locale.US)
+                                } else {
+                                    "${entry.sourceLanguage.uppercase(Locale.US)} → ${entry.targetLanguage.uppercase(Locale.US)}"
+                                }
                                 Text(
-                                    text = "${entry.sourceLanguage.uppercase(Locale.US)} → ${entry.targetLanguage.uppercase(Locale.US)}  ·  ${timeFormat.format(Date(entry.timestamp))}",
+                                    text = "$langLabel  ·  ${timeFormat.format(Date(entry.timestamp))}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)

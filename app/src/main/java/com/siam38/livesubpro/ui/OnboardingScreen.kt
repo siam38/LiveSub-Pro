@@ -135,66 +135,74 @@ fun OnboardingScreen(
         ) {
             when (step) {
                 0 -> {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Subtitles,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = com.siam38.livesubpro.R.drawable.ic_brand_mark),
+                        contentDescription = "LiveSub Pro",
+                        modifier = Modifier.size(64.dp)
+                    )
                     Text(
                         text = "LiveSub Pro",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Real-time on-device speech recognition and translation over any video, stream, or call — with zero analytics and offline models.",
+                        text = "Real-time on-device live captions and translation over any video, stream, or call — fully private with zero analytics.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(4.dp))
-                    SectionLabel("Choose Your Languages")
+                    SectionLabel("Mode & Languages")
+                    com.siam38.livesubpro.ui.components.StudioSegmentedBar(
+                        options = listOf(
+                            true to "Translate",
+                            false to "Captions Only"
+                        ),
+                        selected = settings.translationEnabled,
+                        onSelect = { viewModel.updateTranslationEnabled(it) }
+                    )
                     StudioGroup {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
+                        if (settings.translationEnabled) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showSourcePicker = true }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(t["Source (spoken)"], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(sourceName, style = MaterialTheme.typography.titleMedium)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showSourcePicker = true }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(t["Source (spoken)"], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(sourceName, style = MaterialTheme.typography.titleMedium)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.swapLanguages() },
+                                    enabled = canSwap
+                                ) {
+                                    Icon(Icons.Default.SwapHoriz, contentDescription = t["Swap"])
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showTargetPicker = true }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(t["Target (translation)"], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(targetName, style = MaterialTheme.typography.titleMedium)
+                                }
                             }
-                            IconButton(
-                                onClick = { viewModel.swapLanguages() },
-                                enabled = canSwap
-                            ) {
-                                Icon(Icons.Default.SwapHoriz, contentDescription = t["Swap"])
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showTargetPicker = true }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                Text(t["Target (translation)"], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(targetName, style = MaterialTheme.typography.titleMedium)
-                            }
+                        } else {
+                            StudioRow(
+                                title = "Spoken language",
+                                subtitle = "Direct live captions · no translation",
+                                trailingText = sourceName,
+                                onClick = { showSourcePicker = true }
+                            )
                         }
                     }
                 }
