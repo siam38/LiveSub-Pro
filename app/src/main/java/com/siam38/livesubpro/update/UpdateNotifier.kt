@@ -82,12 +82,13 @@ class UpdateNotifier(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        val s = uiStringsProvider()
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "App updates",
+            s["App updates"],
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Notifies you when a new version of LiveSub Pro is available on GitHub"
+            description = s["Notifies you when a new version of LiveSub Pro is available on GitHub"]
         }
         nm.createNotificationChannel(channel)
     }

@@ -88,10 +88,10 @@ fun OverlayStudioScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Overlay Studio"],
-            subtitle = "Changes apply live to the floating subtitle dock",
+            subtitle = t["Changes apply live to the floating subtitle dock"],
             actions = {
                 TextButton(onClick = { previewFaded = true }) {
-                    Text(if (previewFaded) "Fading…" else "Test fade")
+                    Text(if (previewFaded) t["Fading…"] else t["Test fade"])
                 }
             }
         )
@@ -150,7 +150,7 @@ fun OverlayStudioScreen(
                                     )
                                 }
                                 Text(
-                                    text = preset.label,
+                                    text = t[preset.label],
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
@@ -175,21 +175,26 @@ fun OverlayStudioScreen(
                     StudioDivider()
                     StudioChoiceRow(
                         title = t["Font"],
-                        options = OverlayFontCatalog.FONTS.map { it.id to it.label },
+                        options = OverlayFontCatalog.FONTS.map { it.id to t[it.label] },
                         selected = OverlayFontCatalog.find(settings.overlayFontId).id,
                         onSelect = { viewModel.updateOverlayFont(it) }
                     )
                     StudioDivider()
                     StudioChoiceRow(
                         title = t["Alignment"],
-                        options = listOf("left" to "Left", "center" to "Center", "right" to "Right"),
+                        options = listOf("left" to t["Left"], "center" to t["Center"], "right" to t["Right"]),
                         selected = settings.overlayTextAlignment,
                         onSelect = { viewModel.updateOverlayTextAlignment(it) }
                     )
                     StudioDivider()
                     StudioChoiceRow(
                         title = t["Max lines"],
-                        options = listOf(1 to "1 line", 2 to "2 lines", 3 to "3 lines", 4 to "4 lines"),
+                        options = listOf(
+                            1 to t.format("%d line", 1),
+                            2 to t.format("%d lines", 2),
+                            3 to t.format("%d lines", 3),
+                            4 to t.format("%d lines", 4)
+                        ),
                         selected = settings.overlayMaxLines,
                         onSelect = { viewModel.updateOverlayMaxLines(it) }
                     )
@@ -202,7 +207,7 @@ fun OverlayStudioScreen(
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Text outline"],
-                        subtitle = "Crisp dark drop shadow for legibility over bright scenes",
+                        subtitle = t["Crisp dark drop shadow for legibility over bright scenes"],
                         checked = settings.overlayTextOutline,
                         onCheckedChange = { viewModel.updateOverlayTextOutline(it) }
                     )
@@ -215,7 +220,7 @@ fun OverlayStudioScreen(
                 StudioGroup {
                     StudioSliderRow(
                         title = t["Background opacity"],
-                        valueLabel = if (settings.overlayOpacity < 0.01f) "0% (Clear)" else "${(settings.overlayOpacity * 100).roundToInt()}%",
+                        valueLabel = if (settings.overlayOpacity < 0.01f) t["0% (Clear)"] else "${(settings.overlayOpacity * 100).roundToInt()}%",
                         value = settings.overlayOpacity,
                         valueRange = 0f..1f,
                         onValueChange = { viewModel.updateOpacity(it) }
@@ -241,14 +246,14 @@ fun OverlayStudioScreen(
                     StudioDivider()
                     StudioChoiceRow(
                         title = t["Position"],
-                        options = listOf("top" to "Top", "middle" to "Middle", "bottom" to "Bottom"),
+                        options = listOf("top" to t["Top"], "middle" to t["Middle"], "bottom" to t["Bottom"]),
                         selected = settings.overlayPositionPreset.takeIf { it in listOf("top", "middle", "bottom") } ?: "bottom",
                         onSelect = { viewModel.updateOverlayPositionPreset(it) }
                     )
                     StudioDivider()
                     StudioRow(
                         title = t["Reset position"],
-                        subtitle = "Re-center overlay at default lower-third broadcast position",
+                        subtitle = t["Re-center overlay at default lower-third broadcast position"],
                         icon = Icons.Default.RestartAlt,
                         showChevron = false,
                         onClick = { viewModel.resetOverlayLayout() }
@@ -263,18 +268,18 @@ fun OverlayStudioScreen(
                     StudioChoiceRow(
                         title = t["Auto-clear idle subtitles"],
                         options = listOf(
-                            0 to "Never",
-                            2 to "2 sec",
-                            3 to "3 sec",
-                            5 to "5 sec",
-                            8 to "8 sec",
-                            12 to "12 sec"
+                            0 to t["Never"],
+                            2 to t.format("%d sec", 2),
+                            3 to t.format("%d sec", 3),
+                            5 to t.format("%d sec", 5),
+                            8 to t.format("%d sec", 8),
+                            12 to t.format("%d sec", 12)
                         ),
                         selected = settings.captionClearTimeoutSec,
                         onSelect = { viewModel.updateCaptionClearTimeout(it) }
                     )
                     Text(
-                        text = "Smoothly fades out the last subtitle after silence so quiet scenes stay clean.",
+                        text = t["Smoothly fades out the last subtitle after silence so quiet scenes stay clean."],
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
@@ -283,7 +288,7 @@ fun OverlayStudioScreen(
                         StudioDivider()
                         StudioSwitchRow(
                             title = t["Show original text"],
-                            subtitle = "Display spoken source language alongside translation",
+                            subtitle = t["Display spoken source language alongside translation"],
                             checked = settings.showOriginal,
                             onCheckedChange = { viewModel.updateShowOriginal(it) }
                         )
@@ -291,7 +296,7 @@ fun OverlayStudioScreen(
                             StudioDivider()
                             StudioSwitchRow(
                                 title = t["Original above translation"],
-                                subtitle = "Off places original text below the translated line",
+                                subtitle = t["Off places original text below the translated line"],
                                 checked = settings.overlayOriginalAbove,
                                 onCheckedChange = { viewModel.updateOverlayOriginalAbove(it) }
                             )
@@ -300,14 +305,14 @@ fun OverlayStudioScreen(
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Auto-hide overlay controls"],
-                        subtitle = "Tap subtitle box to reveal quick toolbar; hides automatically after 4.5s",
+                        subtitle = t["Tap subtitle box to reveal quick toolbar; hides automatically after 4.5s"],
                         checked = settings.overlayAutoHideControls,
                         onCheckedChange = { viewModel.updateOverlayAutoHideControls(it) }
                     )
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Touch pass-through lock"],
-                        subtitle = "Let taps pass through subtitles to video controls underneath (unlock via notification)",
+                        subtitle = t["Let taps pass through subtitles to video controls underneath (unlock via notification)"],
                         checked = settings.overlayLocked,
                         onCheckedChange = { viewModel.toggleOverlayLock() }
                     )
@@ -324,6 +329,7 @@ private fun CinemaSubtitlePreview(
     settings: CaptionSettings,
     fadedOut: Boolean
 ) {
+    val t = LocalUiStrings.current
     val theme = OverlayThemeCatalog.find(settings.overlayThemeId)
     val subtitleAlpha by animateFloatAsState(
         targetValue = if (fadedOut) 0f else 1f,
@@ -388,15 +394,19 @@ private fun CinemaSubtitlePreview(
             ) {
                 "${settings.sourceLanguageCode.uppercase()} → ${settings.targetLanguageCode.uppercase()}"
             } else {
-                "${settings.sourceLanguageCode.uppercase()} · DIRECT"
+                "${settings.sourceLanguageCode.uppercase()} · ${t["DIRECT"]}"
             }
             Text(
-                text = "PREVIEW · $previewRoute",
+                text = "${t["PREVIEW"]} · $previewRoute",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = Color.White.copy(alpha = 0.62f)
             )
             Text(
-                text = if (settings.captionClearTimeoutSec > 0) "Auto-fade ${settings.captionClearTimeoutSec}s" else "Persistent",
+                text = if (settings.captionClearTimeoutSec > 0) {
+                    t.format("Auto-fade %ds", settings.captionClearTimeoutSec)
+                } else {
+                    t["Persistent"]
+                },
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = Color.White.copy(alpha = 0.62f)
             )

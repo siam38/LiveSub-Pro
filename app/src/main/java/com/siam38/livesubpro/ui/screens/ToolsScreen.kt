@@ -80,7 +80,7 @@ fun ToolsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Tools"],
-            subtitle = "Speech models, presets, custom glossary & transcripts"
+            subtitle = t["Speech models, presets, custom glossary & transcripts"]
         )
 
         Column(
@@ -92,18 +92,22 @@ fun ToolsScreen(
         ) {
             // Core Workspaces
             Column {
-                SectionLabel("Offline Assets & Archive")
+                SectionLabel(t["Offline Assets & Archive"])
                 StudioGroup {
                     StudioRow(
                         title = t["Speech Models"],
-                        subtitle = "${uiState.installedModelCount} installed · ${formatByteSize(uiState.installedModelsBytes)} on device",
+                        subtitle = t.format(
+                            "%d installed · %s on device",
+                            uiState.installedModelCount,
+                            formatByteSize(uiState.installedModelsBytes)
+                        ),
                         icon = Icons.Default.Download,
                         onClick = onOpenModels
                     )
                     StudioDivider(indentStart = true)
                     StudioRow(
                         title = t["Transcript History"],
-                        subtitle = "Search, copy, or export transcripts as SRT, TXT, or JSON",
+                        subtitle = t["Search, copy, or export transcripts as SRT, TXT, or JSON"],
                         icon = Icons.Default.History,
                         onClick = onOpenHistory
                     )
@@ -121,13 +125,13 @@ fun ToolsScreen(
                     TextButton(onClick = { showAddPreset = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Save current")
+                        Text(t["Save current"])
                     }
                 }
                 StudioGroup {
                     if (profiles.isEmpty()) {
                         Text(
-                            text = "Save your favorite language pair and subtitle size as a 1-tap preset.",
+                            text = t["Save your favorite language pair and subtitle size as a 1-tap preset."],
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -161,7 +165,7 @@ fun ToolsScreen(
                                                 text = if (profile.translationEnabled && !profile.sourceLanguage.equals(profile.targetLanguage, ignoreCase = true)) {
                                                     "${profile.sourceLanguage.uppercase()} → ${profile.targetLanguage.uppercase()} · ${profile.textSizeSp.toInt()}sp"
                                                 } else {
-                                                    "${profile.sourceLanguage.uppercase()} (Direct) · ${profile.textSizeSp.toInt()}sp"
+                                                    "${profile.sourceLanguage.uppercase()} (${t["Direct"]}) · ${profile.textSizeSp.toInt()}sp"
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -203,13 +207,13 @@ fun ToolsScreen(
                     TextButton(onClick = { showAddGlossary = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add term")
+                        Text(t["Add term"])
                     }
                 }
                 StudioGroup {
                     if (glossary.isEmpty()) {
                         Text(
-                            text = "Fix proper nouns, character names, or technical jargon automatically before and after translation.",
+                            text = t["Fix proper nouns, character names, or technical jargon automatically before and after translation."],
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -231,7 +235,7 @@ fun ToolsScreen(
                                     )
                                     if (entry.caseSensitive) {
                                         Text(
-                                            text = "Case-sensitive",
+                                            text = t["Case-sensitive"],
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -268,23 +272,23 @@ fun ToolsScreen(
         val modeSummary = if (sNow.translationEnabled) {
             "${sNow.sourceLanguageCode.uppercase()} → ${sNow.targetLanguageCode.uppercase()}"
         } else {
-            "${sNow.sourceLanguageCode.uppercase()} (Captions Only)"
+            "${sNow.sourceLanguageCode.uppercase()} (${t["Captions Only"]})"
         }
         AlertDialog(
             onDismissRequest = { showAddPreset = false },
-            title = { Text("Save Preset") },
+            title = { Text(t["Save Preset"]) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Saves $modeSummary, ${sNow.textSizeSp.toInt()}sp.",
+                        text = t.format("Saves %s, %dsp.", modeSummary, sNow.textSizeSp.toInt()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Preset name") },
-                        placeholder = { Text("e.g. English Talks or Anime JP→EN") },
+                        label = { Text(t["Preset name"]) },
+                        placeholder = { Text(t["e.g. English Talks or Anime JP→EN"]) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -326,20 +330,20 @@ fun ToolsScreen(
         var caseSensitive by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showAddGlossary = false },
-            title = { Text("Add Glossary Term") },
+            title = { Text(t["Add Glossary Term"]) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = phrase,
                         onValueChange = { phrase = it },
-                        label = { Text("Match phrase") },
+                        label = { Text(t["Match phrase"]) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = replacement,
                         onValueChange = { replacement = it },
-                        label = { Text("Replace with") },
+                        label = { Text(t["Replace with"]) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -348,7 +352,7 @@ fun ToolsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Case-sensitive", style = MaterialTheme.typography.bodyMedium)
+                        Text(t["Case-sensitive"], style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = caseSensitive, onCheckedChange = { caseSensitive = it })
                     }
                 }

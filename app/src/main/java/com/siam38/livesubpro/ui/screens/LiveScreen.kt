@@ -139,7 +139,7 @@ fun LiveScreen(
         isLive -> Quad(t["Live"], palette.liveRed, palette.liveRedContainer, palette.liveRed)
         runtime.status == RecognitionStatus.ERROR -> Quad(t["Error"], palette.liveRed, palette.liveRedContainer, palette.liveRed)
         readyToStart -> Quad(t["Ready"], palette.readyGreen, palette.readyGreenContainer, palette.readyGreen)
-        else -> Quad("Setup", palette.cautionAmber, palette.cautionAmberContainer, palette.cautionAmber)
+        else -> Quad(t["Setup"], palette.cautionAmber, palette.cautionAmberContainer, palette.cautionAmber)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -182,10 +182,14 @@ fun LiveScreen(
                 StudioGroup {
                     StudioRow(
                         title = "${t["Update available"]} · ${update.tagName}",
-                        subtitle = if (update.isPrerelease) "Pre-release · Tap to review changelog & install" else "Tap to review changelog & install",
+                        subtitle = if (update.isPrerelease) {
+                            t["Pre-release · Tap to review changelog & install"]
+                        } else {
+                            t["Tap to review changelog & install"]
+                        },
                         icon = Icons.Default.SystemUpdate,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        badgeText = "New",
+                        badgeText = t["New"],
                         onClick = onOpenUpdater
                     )
                 }
@@ -207,7 +211,7 @@ fun LiveScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Limited device headroom (${specs.totalRamMb / 1024.0} GB RAM)",
+                                text = "${t["Limited Hardware Detected"]} (${String.format(Locale.US, "%.1f", specs.totalRamMb / 1024.0)} GB RAM)",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -265,7 +269,7 @@ fun LiveScreen(
                         if (settings.translationEnabled) {
                             append("$sourceLangName → $targetLangName")
                         } else {
-                            append("$sourceLangName · Captions Only")
+                            append("$sourceLangName · ${t["Captions Only"]}")
                         }
                         append("  ·  ")
                         append(if (settings.audioSource == AudioSource.SYSTEM) t["System Audio"] else t["Microphone"])
@@ -284,7 +288,11 @@ fun LiveScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (settings.captionClearTimeoutSec > 0) "Auto-fade ${settings.captionClearTimeoutSec}s" else "Persistent",
+                            text = if (settings.captionClearTimeoutSec > 0) {
+                                t.format("Auto-fade %ds", settings.captionClearTimeoutSec)
+                            } else {
+                                t["Persistent"]
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -366,13 +374,13 @@ fun LiveScreen(
             // Prerequisites block (ONLY rendered when something is missing)
             if (!permissionsReady || missingModel) {
                 Column {
-                    SectionLabel("Required Before Starting")
+                    SectionLabel(t["Required Before Starting"])
                     StudioGroup {
                         var hasPrev = false
                         if (!uiState.overlayPermissionGranted) {
                             StudioRow(
                                 title = t["Display over other apps"],
-                                subtitle = "Needed to render floating subtitles over videos",
+                                subtitle = t["Needed to render floating subtitles over videos"],
                                 icon = Icons.Default.Layers,
                                 iconTint = palette.cautionAmber,
                                 badgeText = t["Grant"],
@@ -381,8 +389,8 @@ fun LiveScreen(
                             )
                             StudioDivider(indentStart = true)
                             StudioRow(
-                                title = "Toggle greyed out? Unlock Restricted Settings",
-                                subtitle = "Android 13+ sideload walkthrough + 1-tap Open App Info",
+                                title = t["Toggle greyed out? Unlock Restricted Settings"],
+                                subtitle = t["Android 13+ sideload walkthrough + 1-tap Open App Info"],
                                 onClick = { showRestrictedHelp = true }
                             )
                             hasPrev = true
@@ -391,7 +399,7 @@ fun LiveScreen(
                             if (hasPrev) StudioDivider(indentStart = true)
                             StudioRow(
                                 title = t["Microphone"],
-                                subtitle = "Required by Android for both System Audio and Mic capture",
+                                subtitle = t["Required by Android for both System Audio and Mic capture"],
                                 icon = Icons.Default.Mic,
                                 iconTint = palette.cautionAmber,
                                 badgeText = t["Grant"],
@@ -434,7 +442,7 @@ fun LiveScreen(
                                         )
                                         Text(
                                             text = if (neededModelState?.downloading == true) {
-                                                "Downloading… ${(neededModelState.progress * 100).toInt()}%"
+                                                t.format("Downloading… %d%%", (neededModelState.progress * 100).toInt())
                                             } else {
                                                 "${neededModel.displayName} (~${neededModel.totalSizeMb} MB)"
                                             },
@@ -480,11 +488,11 @@ fun LiveScreen(
 
             // Mode & Languages Card
             Column {
-                SectionLabel("Mode & Languages")
+                SectionLabel(t["Mode & Languages"])
                 StudioSegmentedBar(
                     options = listOf(
-                        true to "Translate",
-                        false to "Captions Only"
+                        true to t["Translate"],
+                        false to t["Captions Only"]
                     ),
                     selected = settings.translationEnabled,
                     onSelect = { viewModel.updateTranslationEnabled(it) }
@@ -561,8 +569,8 @@ fun LiveScreen(
                         }
                     } else {
                         StudioRow(
-                            title = "Spoken language",
-                            subtitle = "Direct live captions · no translation, lowest latency",
+                            title = t["Spoken language"],
+                            subtitle = t["Direct live captions · no translation, lowest latency"],
                             trailingText = sourceLangName,
                             onClick = { showSourcePicker = true }
                         )
@@ -572,7 +580,7 @@ fun LiveScreen(
                         StudioDivider()
                         StudioSwitchRow(
                             title = t["Auto-detect source"],
-                            subtitle = "Let the recognizer detect the spoken language",
+                            subtitle = t["Let the recognizer detect the spoken language"],
                             checked = settings.autoDetectSource,
                             onCheckedChange = { viewModel.updateAutoDetect(it) }
                         )
@@ -599,8 +607,9 @@ fun LiveScreen(
                         SttBackend.REMOTE_WHISPER -> t["Remote Whisper"]
                     }
                     val engineSub = when (settings.sttBackend) {
-                        SttBackend.LOCAL_SHERPA -> uiState.sherpaActiveModel?.displayName ?: "No model installed for $sourceLangName"
-                        SttBackend.ANDROID_BUILT_IN -> "Device microphone recognizer"
+                        SttBackend.LOCAL_SHERPA -> uiState.sherpaActiveModel?.displayName
+                            ?: t.format("No model installed for %s", sourceLangName)
+                        SttBackend.ANDROID_BUILT_IN -> t["Device microphone recognizer"]
                         SttBackend.REMOTE_WHISPER -> settings.sttBaseUrl
                     }
                     StudioRow(
@@ -614,7 +623,7 @@ fun LiveScreen(
                         StudioDivider(indentStart = true)
                         StudioRow(
                             title = t["Speech Models"],
-                            subtitle = "${uiState.installedModelCount} installed on device",
+                            subtitle = t.format("%d installed on device", uiState.installedModelCount),
                             onClick = onOpenModels
                         )
                     }
@@ -629,7 +638,7 @@ fun LiveScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SectionLabel("Live Monitor")
+                        SectionLabel(t["Live Monitor"])
                         val latestText = runtime.transcriptLines.lastOrNull()?.translatedText
                             ?.ifBlank { runtime.translatedText }
                             .orEmpty()
@@ -658,7 +667,7 @@ fun LiveScreen(
                             val recent = runtime.transcriptLines.takeLast(4)
                             if (recent.isEmpty()) {
                                 Text(
-                                    text = if (isPaused) "Captioning is paused." else "Listening for speech…",
+                                    text = if (isPaused) t["Captioning is paused."] else t["Listening for speech…"],
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -748,9 +757,9 @@ private fun EnginePickerDialog(
 ) {
     val t = LocalUiStrings.current
     val options = listOf(
-        Triple(SttBackend.LOCAL_SHERPA, t["On-Device Sherpa"], "Fast streaming neural ASR · Works fully offline with System Audio & Mic"),
-        Triple(SttBackend.ANDROID_BUILT_IN, t["Android Built-in"], "Uses Android's built-in speech recognizer (switches audio source to Microphone)"),
-        Triple(SttBackend.REMOTE_WHISPER, t["Remote Whisper"], "Streams captured audio to your own self-hosted Whisper HTTP endpoint")
+        Triple(SttBackend.LOCAL_SHERPA, t["On-Device Sherpa"], t["Fast streaming neural ASR · Works fully offline with System Audio & Mic"]),
+        Triple(SttBackend.ANDROID_BUILT_IN, t["Android Built-in"], t["Uses Android's built-in speech recognizer (switches audio source to Microphone)"]),
+        Triple(SttBackend.REMOTE_WHISPER, t["Remote Whisper"], t["Streams captured audio to your own self-hosted Whisper HTTP endpoint"])
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -786,7 +795,7 @@ private fun EnginePickerDialog(
                             if (backend == SttBackend.ANDROID_BUILT_IN && audioSource == AudioSource.SYSTEM) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Switches capture mode to Microphone",
+                                    text = t["Switches capture mode to Microphone"],
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )

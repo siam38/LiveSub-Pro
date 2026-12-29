@@ -464,10 +464,12 @@ fun LanguagePickerDialog(
     languages: List<Language>,
     selectedCode: String,
     installedBadgeCodes: Set<String> = emptySet(),
+    badgeLabel: String? = null,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val t = LocalUiStrings.current
+    val resolvedBadgeLabel = badgeLabel ?: t["Installed"]
     var query by remember { mutableStateOf("") }
     val filtered = remember(languages, query) {
         val q = query.trim().lowercase(Locale.getDefault())
@@ -517,7 +519,12 @@ fun LanguagePickerDialog(
                     ) {
                         items(filtered, key = { it.code }) { lang ->
                             val isSelected = lang.code.equals(selectedCode, ignoreCase = true)
-                            val isInstalled = lang.code.lowercase() in installedBadgeCodes
+                            val isBadged = lang.code.lowercase() in installedBadgeCodes
+                            val codeLabel = if (lang.code.equals("system", ignoreCase = true)) {
+                                t["System"].uppercase(Locale.getDefault())
+                            } else {
+                                lang.code.uppercase(Locale.US)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -542,12 +549,12 @@ fun LanguagePickerDialog(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = lang.code.uppercase(Locale.US),
+                                        text = codeLabel,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (isInstalled) {
+                                if (isBadged) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
@@ -555,7 +562,7 @@ fun LanguagePickerDialog(
                                             .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = t["Installed"],
+                                            text = resolvedBadgeLabel,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LocalStudioPalette.current.readyGreen
                                         )
@@ -616,6 +623,7 @@ fun RestrictedSettingsGuideCard(
     onOpenAppInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val t = LocalUiStrings.current
     val palette = LocalStudioPalette.current
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -630,19 +638,19 @@ fun RestrictedSettingsGuideCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Overlay toggle greyed out? (Android 13+ Restricted Settings)",
+                text = t["Overlay toggle greyed out? (Android 13+ Restricted Settings)"],
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:",
+                text = t["Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:"],
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            RestrictedStepRow("01", "Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup).")
-            RestrictedStepRow("02", "Tap Open App Info below to open LiveSub Pro's Android App Info screen.")
-            RestrictedStepRow("03", "Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics.")
-            RestrictedStepRow("04", "Return here and tap Display over other apps again — the toggle is now unlocked.")
+            RestrictedStepRow("01", t["Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup)."])
+            RestrictedStepRow("02", t["Tap Open App Info below to open LiveSub Pro's Android App Info screen."])
+            RestrictedStepRow("03", t["Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics."])
+            RestrictedStepRow("04", t["Return here and tap Display over other apps again — the toggle is now unlocked."])
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -661,10 +669,11 @@ fun RestrictedSettingsGuideCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Open App Info",
+                            text = t["Open App Info"],
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -680,10 +689,11 @@ fun RestrictedSettingsGuideCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Overlay Settings",
+                            text = t["Overlay Settings"],
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -725,18 +735,18 @@ fun RestrictedSettingsHelpDialog(
     val t = LocalUiStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Unlock Restricted Settings", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(t["Unlock Restricted Settings"], style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Android 13+ locks \"Display over other apps\" for sideloaded APKs until you allow restricted settings once:",
+                    text = t["Android 13+ locks \"Display over other apps\" for sideloaded APKs until you allow restricted settings once:"],
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                RestrictedStepRow("01", "Try opening Overlay Settings once so Android registers the blocked permission.")
-                RestrictedStepRow("02", "Tap Open App Info below.")
-                RestrictedStepRow("03", "Tap the ⋮ menu (top-right) → Allow restricted settings, then verify with your screen lock.")
-                RestrictedStepRow("04", "Return to Overlay Settings and enable Display over other apps.")
+                RestrictedStepRow("01", t["Try opening Overlay Settings once so Android registers the blocked permission."])
+                RestrictedStepRow("02", t["Tap Open App Info below."])
+                RestrictedStepRow("03", t["Tap the ⋮ menu (top-right) → Allow restricted settings, then verify with your screen lock."])
+                RestrictedStepRow("04", t["Return to Overlay Settings and enable Display over other apps."])
             }
         },
         confirmButton = {
@@ -744,7 +754,7 @@ fun RestrictedSettingsHelpDialog(
                 onDismiss()
                 onOpenAppInfo()
             }) {
-                Text("Open App Info")
+                Text(t["Open App Info"])
             }
         },
         dismissButton = {
@@ -753,7 +763,7 @@ fun RestrictedSettingsHelpDialog(
                     onDismiss()
                     onOpenOverlaySettings()
                 }) {
-                    Text("Overlay Settings")
+                    Text(t["Overlay Settings"])
                 }
                 TextButton(onClick = onDismiss) {
                     Text(t["Close"])

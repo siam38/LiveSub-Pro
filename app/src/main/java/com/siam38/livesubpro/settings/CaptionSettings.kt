@@ -45,7 +45,7 @@ data class CaptionSettings(
 
     // App appearance, localization & history
     val appThemeMode: String = "system",
-    val uiLanguageCode: String = "en",
+    val uiLanguageCode: String = "system",
     val onboardingComplete: Boolean = false,
     val saveHistory: Boolean = true,
     val historyMaxEntries: Int = 500,

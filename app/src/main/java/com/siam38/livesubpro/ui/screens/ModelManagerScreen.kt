@@ -66,7 +66,11 @@ fun ModelManagerScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Speech Models"],
-            subtitle = "${uiState.installedModelCount} installed · ${formatByteSize(uiState.installedModelsBytes)} stored offline",
+            subtitle = t.format(
+                "%d installed · %s stored offline",
+                uiState.installedModelCount,
+                formatByteSize(uiState.installedModelsBytes)
+            ),
             onBack = onBack
         )
 
@@ -78,12 +82,12 @@ fun ModelManagerScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Models run completely offline via Sherpa-ONNX and are excluded from cloud backup. Download only the languages you listen to.",
+                text = t["Models run completely offline via Sherpa-ONNX and are excluded from cloud backup. Download only the languages you listen to."],
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            SectionLabel("Available Models")
+            SectionLabel(t["Available Models"])
             StudioGroup {
                 SherpaModelCatalog.ALL.forEachIndexed { idx, model ->
                     if (idx > 0) StudioDivider()
@@ -104,8 +108,16 @@ fun ModelManagerScreen(
     confirmDelete?.let { model ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Uninstall model?") },
-            text = { Text("Remove ${model.displayName} (~${model.totalSizeMb} MB)? You can re-download it anytime.") },
+            title = { Text(t["Uninstall model?"]) },
+            text = {
+                Text(
+                    t.format(
+                        "Remove %s (~%d MB)? You can re-download it anytime.",
+                        model.displayName,
+                        model.totalSizeMb
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSherpaModel(model)

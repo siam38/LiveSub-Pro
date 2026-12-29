@@ -103,7 +103,7 @@ fun HistoryScreen(
     Column(modifier = modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Transcript History"],
-            subtitle = "${entries.size} saved",
+            subtitle = t.format("%d saved", entries.size),
             onBack = onBack,
             actions = {
                 if (entries.isNotEmpty()) {
@@ -116,24 +116,24 @@ fun HistoryScreen(
                             onDismissRequest = { showExportMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Export SRT subtitles (.srt)") },
+                                text = { Text(t["Export SRT subtitles (.srt)"]) },
                                 onClick = {
                                     showExportMenu = false
-                                    scope.launch { shareExportFile(context, TranscriptExport(filtered).asSrt(), "livesub_subtitles.srt", "application/x-subrip") }
+                                    scope.launch { shareExportFile(context, t, TranscriptExport(filtered).asSrt(), "livesub_subtitles.srt", "application/x-subrip") }
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Export plain text (.txt)") },
+                                text = { Text(t["Export plain text (.txt)"]) },
                                 onClick = {
                                     showExportMenu = false
-                                    scope.launch { shareExportFile(context, TranscriptExport(filtered).asText(), "livesub_transcript.txt", "text/plain") }
+                                    scope.launch { shareExportFile(context, t, TranscriptExport(filtered).asText(), "livesub_transcript.txt", "text/plain") }
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Export structured JSON (.json)") },
+                                text = { Text(t["Export structured JSON (.json)"]) },
                                 onClick = {
                                     showExportMenu = false
-                                    scope.launch { shareExportFile(context, TranscriptExport(filtered).asJson(), "livesub_transcript.json", "application/json") }
+                                    scope.launch { shareExportFile(context, t, TranscriptExport(filtered).asJson(), "livesub_transcript.json", "application/json") }
                                 }
                             )
                         }
@@ -183,9 +183,9 @@ fun HistoryScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (entries.isEmpty()) {
-                            "Finalized captions appear here while captioning is active."
+                            t["Finalized captions appear here while captioning is active."]
                         } else {
-                            "Try a different search keyword."
+                            t["Try a different search keyword."]
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -296,7 +296,7 @@ fun HistoryScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(t["Clear all history"]) },
-            text = { Text("Delete all ${entries.size} saved transcript entries?") },
+            text = { Text(t.format("Delete all %d saved transcript entries?", entries.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
@@ -319,12 +319,13 @@ fun HistoryScreen(
  */
 private suspend fun shareExportFile(
     context: Context,
+    strings: com.siam38.livesubpro.ui.l10n.UiStrings,
     content: String,
     filename: String,
     mimeType: String
 ) {
     if (content.isBlank()) {
-        Toast.makeText(context, "Nothing to export", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings["Nothing to export"], Toast.LENGTH_SHORT).show()
         return
     }
     try {
@@ -343,10 +344,10 @@ private suspend fun shareExportFile(
             putExtra(Intent.EXTRA_SUBJECT, "LiveSub Pro Export")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Export transcripts"))
+        context.startActivity(Intent.createChooser(shareIntent, strings["Export transcripts"]))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No app available to share file", Toast.LENGTH_SHORT).show()
-    } catch (t: Throwable) {
-        Toast.makeText(context, "Export failed: ${t.message ?: "error"}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings["No app available to share file"], Toast.LENGTH_SHORT).show()
+    } catch (e: Throwable) {
+        Toast.makeText(context, strings.format("Export failed: %s", e.message ?: "error"), Toast.LENGTH_SHORT).show()
     }
 }

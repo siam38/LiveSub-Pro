@@ -43,7 +43,7 @@ fun TutorialScreen(
     Column(modifier = modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Setup Guide"],
-            subtitle = "Getting crisp real-time subtitles on Android",
+            subtitle = t["Getting crisp real-time subtitles on Android"],
             onBack = onBack
         )
 
@@ -55,7 +55,7 @@ fun TutorialScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (deviceSpecs != null) {
-                SectionLabel("Device Readiness")
+                SectionLabel(t["Device Readiness"])
                 StudioGroup {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -92,37 +92,37 @@ fun TutorialScreen(
             }
 
             if (onOpenOverlaySettings != null && onOpenAppInfo != null) {
-                SectionLabel("Android 13+ Sideloaded APK Fix")
+                SectionLabel(t["Android 13+ Sideloaded APK Fix"])
                 com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard(
                     onOpenOverlaySettings = onOpenOverlaySettings,
                     onOpenAppInfo = onOpenAppInfo
                 )
             }
 
-            SectionLabel("Quick Walkthrough")
+            SectionLabel(t["Quick Walkthrough"])
             StudioGroup {
                 GuideStep(
                     number = "01",
-                    title = "Download a Speech Model",
-                    body = "Open Tools → Speech Models and download the language you listen to. Models run fully offline via Sherpa-ONNX."
+                    title = t["Download a Speech Model"],
+                    body = t["Open Tools → Speech Models and download the language you listen to. Models run fully offline via Sherpa-ONNX."]
                 )
                 StudioDivider()
                 GuideStep(
                     number = "02",
-                    title = "Start System Audio or Microphone Capture",
-                    body = "Tap Start Captions on the Live tab. When Android asks to record screen/audio for System Audio mode, choose Entire Screen so playback audio flows smoothly."
+                    title = t["Start System Audio or Microphone Capture"],
+                    body = t["Tap Start Captions on the Live tab. When Android asks to record screen/audio for System Audio mode, choose Entire Screen so playback audio flows smoothly."]
                 )
                 StudioDivider()
                 GuideStep(
                     number = "03",
-                    title = "Control the Floating Subtitle Dock",
-                    body = "Tap the floating subtitle box to reveal quick A-/A+ text sizing, bilingual CC toggle, Recent cue scroll-back (tap any cue to copy), and Touch Lock (pass-through)."
+                    title = t["Control the Floating Subtitle Dock"],
+                    body = t["Tap the floating subtitle box to reveal quick A-/A+ text sizing, bilingual CC toggle, Recent cue scroll-back (tap any cue to copy), and Touch Lock (pass-through)."]
                 )
                 StudioDivider()
                 GuideStep(
                     number = "04",
-                    title = "Auto-Fade Silence & Quick Settings Tile",
-                    body = "Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the LiveSub Pro Quick Settings tile to start or stop captions from any app."
+                    title = t["Auto-Fade Silence & Quick Settings Tile"],
+                    body = t["Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the LiveSub Pro Quick Settings tile to start or stop captions from any app."]
                 )
             }
 

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
@@ -68,7 +67,9 @@ import com.siam38.livesubpro.ui.components.StudioRow
 import com.siam38.livesubpro.ui.components.StudioSegmentedBar
 import com.siam38.livesubpro.ui.components.StudioSwitchRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
+import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository
 import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository.UiLocalizationStage
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
@@ -98,15 +99,22 @@ fun SettingsScreen(
     LaunchedEffect(settings.serverBaseUrl) { translateUrlDraft = settings.serverBaseUrl }
     LaunchedEffect(settings.libreTranslateApiKey) { apiKeyDraft = settings.libreTranslateApiKey }
 
-    val uiLangName = remember(uiState.uiLanguageCode) {
-        MlKitLanguages.LIST.firstOrNull { it.code.equals(uiState.uiLanguageCode, ignoreCase = true) }?.name
-            ?: uiState.uiLanguageCode.uppercase(Locale.US)
+    val isSystemUiLang = uiState.uiLanguageCode.equals(UiLocalizationRepository.SYSTEM_LANGUAGE_CODE, ignoreCase = true)
+    val resolvedUiLangName = remember(uiState.resolvedUiLanguageCode) {
+        BuiltInUiTranslations.displayNameFor(uiState.resolvedUiLanguageCode)
+    }
+    val uiLangTrailing = if (isSystemUiLang) t["System default"] else resolvedUiLangName
+    val uiLangSubtitle = when {
+        isSystemUiLang -> t.format("Following device language (%s)", resolvedUiLangName)
+        uiState.resolvedUiLanguageCode.equals("en", ignoreCase = true) -> t["English"]
+        uiState.uiLanguageIsBuiltIn -> t["Built-in native translation"]
+        else -> t["Machine-translated interface"]
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Settings"],
-            subtitle = "Engine, translation, appearance & software updates"
+            subtitle = t["Engine, translation, appearance & software updates"]
         )
 
         Column(
@@ -140,9 +148,9 @@ fun SettingsScreen(
                     StudioDivider()
                     StudioRow(
                         title = t["Interface language"],
-                        subtitle = if (uiState.uiLanguageCode != "en") t["Machine-translated interface"] else "English (default)",
+                        subtitle = uiLangSubtitle,
                         icon = Icons.Default.Translate,
-                        trailingText = uiLangName,
+                        trailingText = uiLangTrailing,
                         onClick = { showUiLangPicker = true }
                     )
                     if (uiState.uiLocalizationBusy) {
@@ -185,14 +193,14 @@ fun SettingsScreen(
 
             // Speech & Audio Tuning
             Column {
-                SectionLabel("Speech & Audio")
+                SectionLabel(t["Speech & Audio"])
                 StudioGroup {
                     StudioChoiceRow(
                         title = t["Speech Engine"],
                         options = listOf(
-                            SttBackend.LOCAL_SHERPA to "Sherpa",
-                            SttBackend.ANDROID_BUILT_IN to "Built-in",
-                            SttBackend.REMOTE_WHISPER to "Whisper"
+                            SttBackend.LOCAL_SHERPA to t["On-Device Sherpa"],
+                            SttBackend.ANDROID_BUILT_IN to t["Android Built-in"],
+                            SttBackend.REMOTE_WHISPER to t["Remote Whisper"]
                         ),
                         selected = settings.sttBackend,
                         onSelect = { viewModel.updateSttBackend(it) }
@@ -204,14 +212,14 @@ fun SettingsScreen(
                             "fast" to "${t["Fast"]} (0.35s)",
                             "balanced" to "${t["Balanced"]} (0.50s)",
                             "accurate" to "${t["Accurate"]} (0.85s)",
-                            "relaxed" to "Relaxed (1.0s)",
-                            "patient" to "Patient (1.25s)"
+                            "relaxed" to "${t["Relaxed"]} (1.0s)",
+                            "patient" to "${t["Patient"]} (1.25s)"
                         ),
                         selected = settings.endpointSensitivity,
                         onSelect = { viewModel.updateEndpointSensitivity(it) }
                     )
                     Text(
-                        text = "Controls how quickly a pause finalizes a subtitle cue. Default is 0.85s; lower values suit rapid dialogue, higher values preserve longer pauses.",
+                        text = t["Controls how quickly a pause finalizes a subtitle cue. Default is 0.85s; lower values suit rapid dialogue, higher values preserve longer pauses."],
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
@@ -219,14 +227,14 @@ fun SettingsScreen(
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Adaptive gain (AGC)"],
-                        subtitle = "Automatically boosts quiet system audio without amplifying silence",
+                        subtitle = t["Automatically boosts quiet system audio without amplifying silence"],
                         checked = settings.enableAudioAgc,
                         onCheckedChange = { viewModel.updateEnableAudioAgc(it) }
                     )
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["DC offset filter"],
-                        subtitle = "Removes low-frequency hum before neural speech recognition",
+                        subtitle = t["Removes low-frequency hum before neural speech recognition"],
                         checked = settings.enableDcFilter,
                         onCheckedChange = { viewModel.updateEnableDcFilter(it) }
                     )
@@ -246,14 +254,14 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = "Use HTTPS for remote hosts, or http://localhost:9000 via adb reverse.",
+                                text = t["Use HTTPS for remote hosts, or http://localhost:9000 via adb reverse."],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Button(
                                 onClick = {
                                     viewModel.updateSttUrl(sttUrlDraft)
-                                    Toast.makeText(context, "Whisper endpoint saved", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, t["Whisper endpoint saved"], Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
@@ -280,9 +288,12 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = if (settings.translationBackend == TranslationBackend.ML_KIT) {
-                                "Fully offline via Google ML Kit (${MlKitLanguages.LIST.size} languages). Models download once per language pair (~30 MB)."
+                                t.format(
+                                    "Fully offline via Google ML Kit (%d languages). Models download once per language pair (~30 MB).",
+                                    MlKitLanguages.LIST.size
+                                )
                             } else {
-                                "Connect to your own LibreTranslate server over HTTPS or localhost."
+                                t["Connect to your own LibreTranslate server over HTTPS or localhost."]
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -317,7 +328,7 @@ fun SettingsScreen(
                                         viewModel.updateBaseUrl(translateUrlDraft)
                                         viewModel.updateLibreApiKey(apiKeyDraft)
                                         viewModel.refreshLibreCatalog()
-                                        Toast.makeText(context, "Translation server saved", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, t["Translation server saved"], Toast.LENGTH_SHORT).show()
                                     },
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
@@ -333,12 +344,12 @@ fun SettingsScreen(
                                 }
                             }
                             if (uiState.libreLoading) {
-                                Text("Fetching /languages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(t["Fetching /languages…"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else if (!uiState.libreError.isNullOrBlank()) {
                                 Text(uiState.libreError, style = MaterialTheme.typography.bodySmall, color = palette.liveRed)
                             } else if (uiState.libreLanguages.isNotEmpty()) {
                                 Text(
-                                    "${uiState.libreLanguages.size} languages loaded from server",
+                                    t.format("%d languages loaded from server", uiState.libreLanguages.size),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.readyGreen
                                 )
@@ -350,11 +361,11 @@ fun SettingsScreen(
 
             // History & Privacy
             Column {
-                SectionLabel("History & Privacy")
+                SectionLabel(t["History & Privacy"])
                 StudioGroup {
                     StudioSwitchRow(
                         title = t["Save transcript history"],
-                        subtitle = "Store finalized captions locally on this device only",
+                        subtitle = t["Store finalized captions locally on this device only"],
                         checked = settings.saveHistory,
                         onCheckedChange = { viewModel.updateSaveHistory(it) }
                     )
@@ -370,7 +381,7 @@ fun SettingsScreen(
                     StudioDivider()
                     StudioRow(
                         title = t["Clear all history"],
-                        subtitle = "Permanently remove saved transcripts from device storage",
+                        subtitle = t["Permanently remove saved transcripts from device storage"],
                         icon = Icons.Default.DeleteSweep,
                         iconTint = palette.liveRed,
                         showChevron = false,
@@ -381,11 +392,11 @@ fun SettingsScreen(
 
             // Support, Diagnostics & About
             Column {
-                SectionLabel("Help & About")
+                SectionLabel(t["Help & About"])
                 StudioGroup {
                     StudioRow(
                         title = t["Setup Guide"],
-                        subtitle = "Quick walkthrough for system audio, models, and overlay controls",
+                        subtitle = t["Quick walkthrough for system audio, models, and overlay controls"],
                         icon = Icons.AutoMirrored.Filled.HelpOutline,
                         onClick = onOpenTutorial
                     )
@@ -394,20 +405,23 @@ fun SettingsScreen(
                         title = t["Device & Diagnostics"],
                         subtitle = uiState.deviceSpecs?.let {
                             "${it.tier.label} · ${String.format(Locale.US, "%.1f GB RAM", it.totalRamMb / 1024.0)}"
-                        } ?: "Inspect hardware compatibility & copy diagnostic report",
+                        } ?: t["Inspect hardware compatibility & copy diagnostic report"],
                         icon = Icons.Default.Memory,
                         onClick = { showDiagnosticsDialog = true }
                     )
                     StudioDivider(indentStart = true)
                     StudioRow(
                         title = t["Report an Issue"],
-                        subtitle = "Open GitHub Issues (${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME})",
+                        subtitle = t.format(
+                            "Open GitHub Issues (%s)",
+                            "${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}"
+                        ),
                         icon = Icons.Default.BugReport,
                         onClick = { viewModel.safeOpenUrl(context, GithubClient.issuesNewBaseUrl) }
                     )
                     StudioDivider(indentStart = true)
                     StudioRow(
-                        title = "About LiveSub Pro",
+                        title = t["About LiveSub Pro"],
                         subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}",
                         icon = Icons.Default.Info,
                         showChevron = false
@@ -423,11 +437,11 @@ fun SettingsScreen(
                         val update = uiState.availableUpdate
                         val checkState = uiState.updateCheckState
                         val statusSub = when {
-                            checkState.isChecking -> "Checking GitHub releases…"
-                            update != null -> "${update.releaseName} is ready to download"
-                            checkState.error != null -> "Check failed: ${checkState.error}"
+                            checkState.isChecking -> t["Checking GitHub releases…"]
+                            update != null -> t.format("%s is ready to download", update.releaseName)
+                            checkState.error != null -> t.format("Check failed: %s", checkState.error)
                             checkState.upToDate -> "${t["Up to date"]} · v${BuildConfig.VERSION_NAME}"
-                            else -> "Installed: v${BuildConfig.VERSION_NAME}"
+                            else -> t.format("Installed: v%s", BuildConfig.VERSION_NAME)
                         }
                         StudioRow(
                             title = t["Software Update"],
@@ -442,7 +456,7 @@ fun SettingsScreen(
                         StudioDivider(indentStart = true)
                         StudioSwitchRow(
                             title = t["Include pre-releases"],
-                            subtitle = "Receive early preview builds published on GitHub Releases",
+                            subtitle = t["Receive early preview builds published on GitHub Releases"],
                             checked = settings.includePrereleaseUpdates,
                             onCheckedChange = { viewModel.updateIncludePrereleases(it) }
                         )
@@ -455,10 +469,18 @@ fun SettingsScreen(
     }
 
     if (showUiLangPicker) {
+        val deviceCode = remember(uiState.resolvedUiLanguageCode) {
+            UiLocalizationRepository.resolveDeviceLanguageCode()
+        }
+        val pickerLanguages = remember(t, deviceCode) {
+            BuiltInUiTranslations.buildPickerLanguages(t, deviceCode)
+        }
         LanguagePickerDialog(
             title = t["Choose interface language"],
-            languages = MlKitLanguages.LIST,
+            languages = pickerLanguages,
             selectedCode = uiState.uiLanguageCode,
+            installedBadgeCodes = BuiltInUiTranslations.SUPPORTED_CODES,
+            badgeLabel = t["Instant"],
             onSelect = { viewModel.updateUiLanguage(it) },
             onDismiss = { showUiLangPicker = false }
         )
@@ -468,12 +490,12 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showClearHistoryConfirm = false },
             title = { Text(t["Clear all history"]) },
-            text = { Text("Delete all saved transcript entries permanently? This cannot be undone.") },
+            text = { Text(t["Delete all saved transcript entries permanently? This cannot be undone."]) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearAllHistory()
                     showClearHistoryConfirm = false
-                    Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, t["History cleared"], Toast.LENGTH_SHORT).show()
                 }) {
                     Text(t["Clear"], color = palette.liveRed)
                 }
@@ -507,7 +529,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Copy diagnostics")
+                        Text(t["Copy diagnostics"])
                     }
                 }
             },

@@ -215,34 +215,39 @@ fun MainScreen(
     if (specs != null && specs.tier == CompatibilityTier.UNSUPPORTED && !uiState.settings.compatibilityGateDone) {
         AlertDialog(
             onDismissRequest = { viewModel.acknowledgeCompatibility(proceedAnyway = false) },
-            title = { Text("Limited Hardware Detected") },
+            title = { Text(t["Limited Hardware Detected"]) },
             text = {
                 Text(
                     buildString {
-                        append("This device may not have enough memory or CPU headroom for on-device speech models:\n\n")
+                        append(t["This device may not have enough memory or CPU headroom for on-device speech models:"])
+                        append("\n\n")
                         specs.reasons.forEach { append("• $it\n") }
-                        append("\nYou can use Remote Whisper / Android Built-in, or proceed with on-device mode anyway.")
+                        append("\n")
+                        append(t["You can use Remote Whisper / Android Built-in, or proceed with on-device mode anyway."])
                     }
                 )
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.acknowledgeCompatibility(proceedAnyway = false) }) {
-                    Text("Use Safe Defaults")
+                    Text(t["Use Safe Defaults"])
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.acknowledgeCompatibility(proceedAnyway = true) }) {
-                    Text("Proceed Anyway")
+                    Text(t["Proceed Anyway"])
                 }
             }
         )
     } else if (uiState.showUnsupportedModal && specs != null) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissUnsupportedModal() },
-            title = { Text("On-Device Mode Restricted") },
+            title = { Text(t["On-Device Mode Restricted"]) },
             text = {
                 Text(
-                    "Your device was flagged below the recommended threshold for on-device models (${specs.totalRamMb} MB RAM). You can override this if you still want to try on-device inference."
+                    t.format(
+                        "Your device was flagged below the recommended threshold for on-device models (%d MB RAM). You can override this if you still want to try on-device inference.",
+                        specs.totalRamMb
+                    )
                 )
             },
             confirmButton = {
@@ -250,7 +255,7 @@ fun MainScreen(
                     viewModel.dismissUnsupportedModal()
                     viewModel.acknowledgeCompatibility(proceedAnyway = true)
                 }) {
-                    Text("Enable Anyway")
+                    Text(t["Enable Anyway"])
                 }
             },
             dismissButton = {
@@ -262,21 +267,23 @@ fun MainScreen(
     } else if (uiState.legacyPackageInstalled != null && !uiState.legacyUninstallDismissed) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissLegacyUninstallPrompt() },
-            title = { Text("Previous version detected") },
+            title = { Text(t["Previous version detected"]) },
             text = {
                 Text(
-                    "An older release (${uiState.legacyPackageInstalled}) is still installed. " +
-                        "LiveSub Pro v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models."
+                    t.format(
+                        "An older release (%s) is still installed. LiveSub Pro v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models.",
+                        uiState.legacyPackageInstalled
+                    )
                 )
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.requestUninstallLegacyApp(context) }) {
-                    Text("Uninstall old app")
+                    Text(t["Uninstall old app"])
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissLegacyUninstallPrompt() }) {
-                    Text("Later")
+                    Text(t["Later"])
                 }
             }
         )

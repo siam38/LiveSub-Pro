@@ -67,7 +67,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             p[ENABLE_AUDIO_AGC] = next.enableAudioAgc
             p[ENABLE_DC_FILTER] = next.enableDcFilter
             p[APP_THEME_MODE] = next.appThemeMode
-            p[UI_LANG] = next.uiLanguageCode.ifBlank { "en" }
+            p[UI_LANG] = next.uiLanguageCode.ifBlank { "system" }
             p[ONBOARDING_COMPLETE] = next.onboardingComplete
             p[SAVE_HISTORY] = next.saveHistory
             p[HISTORY_MAX_ENTRIES] = next.historyMaxEntries.coerceIn(50, 5000)

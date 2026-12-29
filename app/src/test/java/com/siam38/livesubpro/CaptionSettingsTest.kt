@@ -54,6 +54,7 @@ class CaptionSettingsTest {
         assertEquals("bottom", s.overlayPositionPreset)
         assertEquals("accurate", s.endpointSensitivity)
         assertEquals("system", s.appThemeMode)
+        assertEquals("system", s.uiLanguageCode)
         assertTrue(s.translationEnabled)
         assertTrue(s.overlayAutoHideControls)
         assertFalse(s.overlayLocked)

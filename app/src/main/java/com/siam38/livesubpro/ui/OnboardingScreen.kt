@@ -23,8 +23,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,11 +52,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.siam38.livesubpro.speech.SherpaModelCatalog
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
+import com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard
 import com.siam38.livesubpro.ui.components.SectionLabel
 import com.siam38.livesubpro.ui.components.StudioDivider
 import com.siam38.livesubpro.ui.components.StudioGroup
 import com.siam38.livesubpro.ui.components.StudioRow
+import com.siam38.livesubpro.ui.components.StudioSegmentedBar
+import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
+import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository
+import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository.UiLocalizationStage
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
 
@@ -73,6 +78,7 @@ fun OnboardingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var step by rememberSaveable { mutableIntStateOf(0) }
+    var showUiLangPicker by remember { mutableStateOf(false) }
     var showSourcePicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
 
@@ -94,6 +100,15 @@ fun OnboardingScreen(
         .firstOrNull { it.code.equals(settings.targetLanguageCode, ignoreCase = true) }?.name
         ?: settings.targetLanguageCode.uppercase(Locale.US)
     val canSwap = SherpaModelCatalog.defaultFor(settings.targetLanguageCode) != null
+
+    val isSystemLang = uiState.uiLanguageCode.equals(UiLocalizationRepository.SYSTEM_LANGUAGE_CODE, ignoreCase = true)
+    val resolvedUiLangName = BuiltInUiTranslations.displayNameFor(uiState.resolvedUiLanguageCode)
+    val uiLangTrailing = if (isSystemLang) t["System default"] else resolvedUiLangName
+    val uiLangSub = when {
+        isSystemLang -> t.format("Following device language (%s)", resolvedUiLangName)
+        uiState.uiLanguageIsBuiltIn -> t["Built-in native translation"]
+        else -> t["Machine-translated interface"]
+    }
 
     val neededModel = uiState.sherpaNeededModel
     val modelState = neededModel?.let { uiState.sherpaModels[it.id] }
@@ -125,37 +140,60 @@ fun OnboardingScreen(
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             when (step) {
                 0 -> {
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(id = com.siam38.livesubpro.R.drawable.ic_brand_mark),
-                        contentDescription = "LiveSub Pro",
+                        contentDescription = t["LiveSub Pro"],
                         modifier = Modifier.size(64.dp)
                     )
                     Text(
-                        text = "LiveSub Pro",
+                        text = t["LiveSub Pro"],
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Real-time on-device live captions and translation over any video, stream, or call — fully private with zero analytics.",
+                        text = t["Real-time on-device live captions and translation over any video, stream, or call — fully private with zero analytics."],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(4.dp))
-                    SectionLabel("Mode & Languages")
-                    com.siam38.livesubpro.ui.components.StudioSegmentedBar(
+
+                    StudioGroup {
+                        StudioRow(
+                            title = t["App language"],
+                            subtitle = uiLangSub,
+                            icon = Icons.Default.Translate,
+                            trailingText = uiLangTrailing,
+                            onClick = { showUiLangPicker = true }
+                        )
+                        if (uiState.uiLocalizationBusy) {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                val stageLabel = when (uiState.uiLocalizationStage) {
+                                    UiLocalizationStage.DOWNLOADING -> t["Downloading translation model…"]
+                                    UiLocalizationStage.TRANSLATING -> if (uiState.uiLocalizationTotal > 0) {
+                                        t.format("Translating the interface… (%d/%d)", uiState.uiLocalizationTranslated, uiState.uiLocalizationTotal)
+                                    } else t["Translating the interface…"]
+                                }
+                                Text(stageLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
+                            }
+                        }
+                    }
+
+                    SectionLabel(t["Mode & Languages"])
+                    StudioSegmentedBar(
                         options = listOf(
-                            true to "Translate",
-                            false to "Captions Only"
+                            true to t["Translate"],
+                            false to t["Captions Only"]
                         ),
                         selected = settings.translationEnabled,
                         onSelect = { viewModel.updateTranslationEnabled(it) }
@@ -198,8 +236,8 @@ fun OnboardingScreen(
                             }
                         } else {
                             StudioRow(
-                                title = "Spoken language",
-                                subtitle = "Direct live captions · no translation",
+                                title = t["Spoken language"],
+                                subtitle = t["Direct live captions · no translation"],
                                 trailingText = sourceName,
                                 onClick = { showSourcePicker = true }
                             )
@@ -209,22 +247,22 @@ fun OnboardingScreen(
 
                 1 -> {
                     Text(
-                        text = "Permissions",
+                        text = t["Permissions"],
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Android requires two permissions to capture audio and float broadcast subtitles over other apps.",
+                        text = t["Android requires two permissions to capture audio and float broadcast subtitles over other apps."],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     StudioGroup {
                         StudioRow(
                             title = t["Display over other apps"],
-                            subtitle = if (uiState.overlayPermissionGranted) "Granted" else "Allows floating captions above video players",
+                            subtitle = if (uiState.overlayPermissionGranted) t["Granted"] else t["Allows floating captions above video players"],
                             icon = Icons.Default.Layers,
                             iconTint = if (uiState.overlayPermissionGranted) palette.readyGreen else MaterialTheme.colorScheme.primary,
-                            badgeText = if (uiState.overlayPermissionGranted) "Granted" else t["Grant"],
+                            badgeText = if (uiState.overlayPermissionGranted) t["Granted"] else t["Grant"],
                             badgeColor = if (uiState.overlayPermissionGranted) palette.readyGreen else MaterialTheme.colorScheme.primary,
                             showChevron = !uiState.overlayPermissionGranted,
                             onClick = if (uiState.overlayPermissionGranted) null else onOpenOverlaySettings
@@ -232,10 +270,10 @@ fun OnboardingScreen(
                         StudioDivider(indentStart = true)
                         StudioRow(
                             title = t["Microphone"],
-                            subtitle = if (uiState.micPermissionGranted) "Granted" else "Required by Android for both System Audio and Mic capture",
+                            subtitle = if (uiState.micPermissionGranted) t["Granted"] else t["Required by Android for both System Audio and Mic capture"],
                             icon = Icons.Default.Mic,
                             iconTint = if (uiState.micPermissionGranted) palette.readyGreen else MaterialTheme.colorScheme.primary,
-                            badgeText = if (uiState.micPermissionGranted) "Granted" else t["Grant"],
+                            badgeText = if (uiState.micPermissionGranted) t["Granted"] else t["Grant"],
                             badgeColor = if (uiState.micPermissionGranted) palette.readyGreen else MaterialTheme.colorScheme.primary,
                             showChevron = !uiState.micPermissionGranted,
                             onClick = if (uiState.micPermissionGranted) null else onRequestAudioPermission
@@ -243,7 +281,7 @@ fun OnboardingScreen(
                     }
                     if (!uiState.overlayPermissionGranted) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
-                        com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard(
+                        RestrictedSettingsGuideCard(
                             onOpenOverlaySettings = onOpenOverlaySettings,
                             onOpenAppInfo = { viewModel.openAppInfoSettings(ctx) }
                         )
@@ -252,12 +290,15 @@ fun OnboardingScreen(
 
                 else -> {
                     Text(
-                        text = "Offline Speech Model",
+                        text = t["Offline Speech Model"],
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Download the $sourceName neural model once to transcribe completely offline, or skip and download later from Tools.",
+                        text = t.format(
+                            "Download the %s neural model once to transcribe completely offline, or skip and download later from Tools.",
+                            sourceName
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -274,7 +315,10 @@ fun OnboardingScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
-                                            text = "Size: ~${neededModel.totalSizeMb} MB · Fully offline after download",
+                                            text = t.format(
+                                                "Size: ~%d MB · Fully offline after download",
+                                                neededModel.totalSizeMb
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -310,7 +354,7 @@ fun OnboardingScreen(
                                     ) {
                                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Download $sourceName (~${neededModel.totalSizeMb} MB)")
+                                        Text(t.format("Download %s (~%d MB)", sourceName, neededModel.totalSizeMb))
                                     }
                                 }
                                 modelState?.error?.let { err ->
@@ -321,7 +365,7 @@ fun OnboardingScreen(
                     } else {
                         StudioGroup {
                             Text(
-                                text = "No on-device model is required for your current configuration. You can download models anytime from Tools → Speech Models.",
+                                text = t["No on-device model is required for your current configuration. You can download models anytime from Tools → Speech Models."],
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)
@@ -360,13 +404,31 @@ fun OnboardingScreen(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
             ) {
                 val label = when {
-                    step < 2 -> "Continue"
+                    step < 2 -> t["Continue"]
                     modelInstalled || neededModel == null -> t["Get started"]
                     else -> t["Download later"]
                 }
                 Text(label, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+
+    if (showUiLangPicker) {
+        val deviceCode = remember(uiState.resolvedUiLanguageCode) {
+            UiLocalizationRepository.resolveDeviceLanguageCode()
+        }
+        val pickerLanguages = remember(t, deviceCode) {
+            BuiltInUiTranslations.buildPickerLanguages(t, deviceCode)
+        }
+        LanguagePickerDialog(
+            title = t["Choose interface language"],
+            languages = pickerLanguages,
+            selectedCode = uiState.uiLanguageCode,
+            installedBadgeCodes = BuiltInUiTranslations.SUPPORTED_CODES,
+            badgeLabel = t["Instant"],
+            onSelect = { viewModel.updateUiLanguage(it) },
+            onDismiss = { showUiLangPicker = false }
+        )
     }
 
     if (showSourcePicker) {

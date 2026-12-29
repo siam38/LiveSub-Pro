@@ -532,7 +532,7 @@ class CaptionForegroundService : Service() {
             .mapNotNull { it.translatedText.trim().takeIf { t -> t.isNotEmpty() } }
             .takeLast(4),
         lastActivityAtMs = runtime.transcriptLines.lastOrNull()?.id ?: 0L,
-        uiLanguageCode = settings.uiLanguageCode
+        uiLanguageCode = app.container.uiLocalization.state.value.resolvedLanguageCode
     )
 
     private fun overlayStatsText(runtime: CaptionRuntimeState): String {
@@ -835,7 +835,7 @@ class CaptionForegroundService : Service() {
         val statusMsg = when {
             overlayLocked -> uiStrings["Overlay is locked (touch pass-through active)."]
             translationEnabled -> uiStrings["Listening and translating speech."]
-            else -> "Listening and captioning speech."
+            else -> uiStrings["Listening and captioning speech."]
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(uiStrings["Captioning in progress"])

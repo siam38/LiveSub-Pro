@@ -99,7 +99,7 @@ fun UpdateScreen(
                 InstallLaunchResult.NEEDS_PERMISSION -> installPermissionHint = true
                 InstallLaunchResult.LAUNCHED -> installPermissionHint = false
                 InstallLaunchResult.FAILED -> {
-                    Toast.makeText(context, "Could not launch installer", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, t["Could not launch installer"], Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -108,7 +108,7 @@ fun UpdateScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Software Update"],
-            subtitle = "v${BuildConfig.VERSION_NAME} · ${if (uiState.settings.includePrereleaseUpdates) "Pre-release channel" else "Stable channel"}",
+            subtitle = "v${BuildConfig.VERSION_NAME} · ${if (uiState.settings.includePrereleaseUpdates) t["Pre-release channel"] else t["Stable channel"]}",
             onBack = onBack,
             actions = {
                 IconButton(
@@ -138,7 +138,7 @@ fun UpdateScreen(
                     border = BorderStroke(1.dp, palette.cautionAmber.copy(alpha = 0.35f))
                 ) {
                     Text(
-                        text = "Installed via Google Play Store. Sideloading a GitHub APK may disable Play Store auto-updates.",
+                        text = t["Installed via Google Play Store. Sideloading a GitHub APK may disable Play Store auto-updates."],
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(14.dp)
@@ -156,9 +156,12 @@ fun UpdateScreen(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
                             Column {
-                                Text("Checking for updates…", style = MaterialTheme.typography.titleMedium)
+                                Text(t["Checking for updates…"], style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Querying github.com/${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}",
+                                    t.format(
+                                        "Querying %s",
+                                        "github.com/${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -183,13 +186,13 @@ fun UpdateScreen(
                                 InstallLaunchResult.NEEDS_PERMISSION -> installPermissionHint = true
                                 InstallLaunchResult.LAUNCHED -> installPermissionHint = false
                                 InstallLaunchResult.FAILED -> {
-                                    Toast.makeText(context, "Could not launch package installer", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, t["Could not launch installer"], Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
                         onSkip = {
                             viewModel.skipUpdateVersion(update.tagName)
-                            Toast.makeText(context, "Skipped ${update.tagName}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, t.format("Skipped %s", update.tagName), Toast.LENGTH_SHORT).show()
                             onBack()
                         },
                         onOpenGitHub = { viewModel.openUpdateUrl(context, update) }
@@ -204,7 +207,7 @@ fun UpdateScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = palette.liveRed)
-                                Text("Unable to check for updates", style = MaterialTheme.typography.titleMedium)
+                                Text(t["Unable to check for updates"], style = MaterialTheme.typography.titleMedium)
                             }
                             Text(
                                 text = checkState.error,
@@ -255,7 +258,10 @@ fun UpdateScreen(
                                 Column {
                                     Text(t["Up to date"], style = MaterialTheme.typography.titleLarge)
                                     Text(
-                                        text = "LiveSub Pro v${BuildConfig.VERSION_NAME} is the latest version on this channel.",
+                                        text = t.format(
+                                            "LiveSub Pro v%s is the latest version on this channel.",
+                                            BuildConfig.VERSION_NAME
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -266,7 +272,7 @@ fun UpdateScreen(
                                     SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(checkState.lastCheckedAtMs))
                                 }
                                 Text(
-                                    text = "Last checked: $ts",
+                                    text = t.format("Last checked: %s", ts),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -286,11 +292,11 @@ fun UpdateScreen(
 
             // Channel preference right inside updater screen
             Column {
-                SectionLabel("Release Channel")
+                SectionLabel(t["Release Channel"])
                 StudioGroup {
                     StudioSwitchRow(
                         title = t["Include pre-releases"],
-                        subtitle = "Test upcoming pre-release builds published via GitHub Actions",
+                        subtitle = t["Test upcoming pre-release builds published via GitHub Actions"],
                         checked = uiState.settings.includePrereleaseUpdates,
                         onCheckedChange = { viewModel.updateIncludePrereleases(it) }
                     )
@@ -354,7 +360,7 @@ private fun UpdateReleaseCard(
                     }
                     val metaParts = buildList {
                         add(info.tagName)
-                        if (info.isPrerelease) add("Pre-release")
+                        if (info.isPrerelease) add(t["Pre-release"])
                         if (info.apkSizeBytes > 0L) add(formatByteSize(info.apkSizeBytes))
                         if (info.publishedAt.length >= 10) add(info.publishedAt.substring(0, 10))
                     }.joinToString("  ·  ")
@@ -377,7 +383,7 @@ private fun UpdateReleaseCard(
                 )
                 if (info.notes.isBlank()) {
                     Text(
-                        text = "Bug fixes, stability improvements, and performance enhancements.",
+                        text = t["Bug fixes, stability improvements, and performance enhancements."],
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -431,7 +437,7 @@ private fun UpdateReleaseCard(
                 is UpdateDownloadState.Verifying -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Verifying APK package integrity (SHA-256)…",
+                            text = t["Verifying APK package integrity (SHA-256)…"],
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -455,9 +461,9 @@ private fun UpdateReleaseCard(
                             )
                             Text(
                                 text = if (downloadState.sha256Verified) {
-                                    "Downloaded and SHA-256 verified"
+                                    t["Downloaded and SHA-256 verified"]
                                 } else {
-                                    "APK downloaded and ready to install"
+                                    t["APK downloaded and ready to install"]
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.readyGreen
@@ -465,7 +471,7 @@ private fun UpdateReleaseCard(
                         }
                         if (installPermissionHint) {
                             Text(
-                                text = "Allow \"Install unknown apps\" for LiveSub Pro in Android Settings, then return here and tap Install Update.",
+                                text = t["Allow \"Install unknown apps\" for LiveSub Pro in Android Settings, then return here and tap Install Update."],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.cautionAmber
                             )

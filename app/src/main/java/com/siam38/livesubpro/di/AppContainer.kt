@@ -23,6 +23,7 @@ import com.siam38.livesubpro.update.UpdateNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
 
@@ -58,4 +59,8 @@ class AppContainer(context: Context) {
         context.applicationContext,
         uiStringsProvider = { uiLocalization.latestStrings() }
     )
+
+    init {
+        appScope.launch { uiLocalization.restore() }
+    }
 }

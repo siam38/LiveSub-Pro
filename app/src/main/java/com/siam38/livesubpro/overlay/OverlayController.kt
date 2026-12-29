@@ -859,7 +859,7 @@ class OverlayController(
                 idleHintPill?.alpha = 0.85f
                 idleHintPill?.visibility = View.VISIBLE
             } else if (controlsVisible) {
-                idleHintPill?.text = "${s["Listening"]} · Drag edges to resize"
+                idleHintPill?.text = "${s["Listening"]} · ${s["Drag edges to resize"]}"
                 idleHintPill?.alpha = 0.82f
                 idleHintPill?.visibility = View.VISIBLE
             } else {

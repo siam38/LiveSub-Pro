@@ -113,6 +113,8 @@ class MainViewModel(
                 mutableState.update { curr ->
                     curr.copy(
                         uiLanguageCode = l10n.languageCode,
+                        resolvedUiLanguageCode = l10n.resolvedLanguageCode,
+                        uiLanguageIsBuiltIn = l10n.isBuiltIn,
                         uiLocalizationBusy = l10n.modelBusy,
                         uiLocalizationError = l10n.error,
                         uiLocalizationStage = l10n.stage,
@@ -275,6 +277,7 @@ class MainViewModel(
                 legacyPackageInstalled = detectInstalledLegacyPackage()
             )
         }
+        container.uiLocalization.refreshSystemLanguageIfNeeded()
         clearStaleSetupErrorIfReady()
     }
 
