@@ -17,6 +17,10 @@
   </p>
 
   <p>
+    <strong>English</strong> · <a href="README_CN.md">简体中文</a>
+  </p>
+
+  <p>
     <a href="https://github.com/siam38/LiveCap/releases/latest">Download APK</a> ·
     <a href="#features">Features</a> ·
     <a href="#screenshots">Screenshots</a> ·
@@ -42,11 +46,13 @@ Made by **[SiAM](https://github.com/siam38)**. Open source, local-first, with no
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/models.jpg" alt="Models screen" width="31%" />
+  <img src="docs/screenshots/live.jpg" alt="Live screen" width="23%" />
   &nbsp;
-  <img src="docs/screenshots/engine-sheet.jpg" alt="Speech engine picker" width="31%" />
+  <img src="docs/screenshots/models.jpg" alt="Models screen" width="23%" />
   &nbsp;
-  <img src="docs/screenshots/settings.jpg" alt="Settings screen" width="31%" />
+  <img src="docs/screenshots/engine-sheet.jpg" alt="Speech engine picker" width="23%" />
+  &nbsp;
+  <img src="docs/screenshots/settings.jpg" alt="Settings screen" width="23%" />
 </p>
 
 ## Features
