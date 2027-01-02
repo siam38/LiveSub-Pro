@@ -13,13 +13,13 @@
                 android:startY="4"
                 android:endX="100"
                 android:endY="104">
-                <item android:offset="0" android:color="#0E1525" />
-                <item android:offset="0.55" android:color="#0B101B" />
-                <item android:offset="1" android:color="#152647" />
+                <item android:offset="0" android:color="#240F17" />
+                <item android:offset="0.55" android:color="#120A0E" />
+                <item android:offset="1" android:color="#3A1121" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Subtle studio ambient spotlight behind the emblem -->
+    <!-- Subtle Coral studio ambient spotlight behind the emblem -->
     <path android:pathData="M54,48m-44,0a44,44 0,1 1,88 0a44,44 0,1 1,-88 0">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -27,8 +27,8 @@
                 android:centerX="54"
                 android:centerY="46"
                 android:gradientRadius="44">
-                <item android:offset="0" android:color="#335390FF" />
-                <item android:offset="1" android:color="#005390FF" />
+                <item android:offset="0" android:color="#40FF6B81" />
+                <item android:offset="1" android:color="#00FF6B81" />
             </gradient>
         </aapt:attr>
     </path>

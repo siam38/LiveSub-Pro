@@ -6,7 +6,7 @@
     android:viewportWidth="96"
     android:viewportHeight="96">
 
-    <!-- Unified rounded-square studio brand badge for top bar, onboarding, and splash -->
+    <!-- Unified rounded-square Cinema Coral studio brand badge -->
     <path android:pathData="M24,4 H72 Q92,4 92,24 V72 Q92,92 72,92 H24 Q4,92 4,72 V24 Q4,4 24,4 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -15,18 +15,18 @@
                 android:startY="6"
                 android:endX="88"
                 android:endY="90">
-                <item android:offset="0" android:color="#152340" />
-                <item android:offset="0.52" android:color="#0C1220" />
-                <item android:offset="1" android:color="#183260" />
+                <item android:offset="0" android:color="#261018" />
+                <item android:offset="0.52" android:color="#120A0E" />
+                <item android:offset="1" android:color="#3B1222" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Subtle outer hairline rim -->
+    <!-- Subtle outer Coral hairline rim -->
     <path
         android:pathData="M24,5 H72 Q91,5 91,24 V72 Q91,91 72,91 H24 Q5,91 5,72 V24 Q5,5 24,5 Z"
         android:fillColor="#00000000"
-        android:strokeColor="#3860A5FA"
+        android:strokeColor="#48FF6B81"
         android:strokeWidth="1.6" />
 
     <!-- Cinema frame -->
@@ -41,8 +41,8 @@
                 android:startY="24"
                 android:endX="79"
                 android:endY="72">
-                <item android:offset="0" android:color="#60A5FA" />
-                <item android:offset="1" android:color="#38BDF8" />
+                <item android:offset="0" android:color="#FF6B81" />
+                <item android:offset="1" android:color="#FF94A6" />
             </gradient>
         </aapt:attr>
     </path>
@@ -55,13 +55,13 @@
     <!-- Audio equalizer bars -->
     <path
         android:pathData="M36.5,36 a2.4,2.4 0,0 1,2.4 2.4 v7.2 a2.4,2.4 0,0 1,-4.8 0 v-7.2 a2.4,2.4 0,0 1,2.4 -2.4 z"
-        android:fillColor="#38BDF8" />
+        android:fillColor="#FF8FA3" />
     <path
         android:pathData="M45.5,31 a2.5,2.5 0,0 1,2.5 2.5 v12.2 a2.5,2.5 0,0 1,-5.0 0 v-12.2 a2.5,2.5 0,0 1,2.5 -2.5 z"
         android:fillColor="#FFFFFF" />
     <path
         android:pathData="M54.5,35 a2.4,2.4 0,0 1,2.4 2.4 v8.2 a2.4,2.4 0,0 1,-4.8 0 v-8.2 a2.4,2.4 0,0 1,2.4 -2.4 z"
-        android:fillColor="#60A5FA" />
+        android:fillColor="#FF6B81" />
 
     <!-- Primary & secondary broadcast subtitle bars -->
     <path
@@ -69,5 +69,5 @@
         android:fillColor="#FFFFFF" />
     <path
         android:pathData="M34,62 h28 a2.2,2.2 0,0 1,2.2 2.2 v0.2 a2.2,2.2 0,0 1,-2.2 2.2 h-28 a2.2,2.2 0,0 1,-2.2 -2.2 v-0.2 a2.2,2.2 0,0 1,2.2 -2.2 z"
-        android:fillColor="#93C5FD" />
+        android:fillColor="#FFB3C1" />
 </vector>

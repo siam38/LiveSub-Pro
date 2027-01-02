@@ -18,8 +18,8 @@
                 android:startY="32"
                 android:endX="82"
                 android:endY="76">
-                <item android:offset="0" android:color="#60A5FA" />
-                <item android:offset="1" android:color="#38BDF8" />
+                <item android:offset="0" android:color="#FF6B81" />
+                <item android:offset="1" android:color="#FF94A6" />
             </gradient>
         </aapt:attr>
     </path>
@@ -32,13 +32,13 @@
     <!-- Live audio equalizer bars (upper center) -->
     <path
         android:pathData="M43.5,43 a2.2,2.2 0,0 1,2.2 2.2 v6.6 a2.2,2.2 0,0 1,-4.4 0 v-6.6 a2.2,2.2 0,0 1,2.2 -2.2 z"
-        android:fillColor="#38BDF8" />
+        android:fillColor="#FF8FA3" />
     <path
         android:pathData="M51.5,38.5 a2.3,2.3 0,0 1,2.3 2.3 v11.2 a2.3,2.3 0,0 1,-4.6 0 v-11.2 a2.3,2.3 0,0 1,2.3 -2.3 z"
         android:fillColor="#FFFFFF" />
     <path
         android:pathData="M59.5,42 a2.2,2.2 0,0 1,2.2 2.2 v7.6 a2.2,2.2 0,0 1,-4.4 0 v-7.6 a2.2,2.2 0,0 1,2.2 -2.2 z"
-        android:fillColor="#60A5FA" />
+        android:fillColor="#FF6B81" />
 
     <!-- Primary broadcast subtitle bar -->
     <path
@@ -48,5 +48,5 @@
     <!-- Secondary translated subtitle bar -->
     <path
         android:pathData="M41,66.5 h26 a2.0,2.0 0,0 1,2.0 2.0 v0.2 a2.0,2.0 0,0 1,-2.0 2.0 h-26 a2.0,2.0 0,0 1,-2.0 -2.0 v-0.2 a2.0,2.0 0,0 1,2.0 -2.0 z"
-        android:fillColor="#93C5FD" />
+        android:fillColor="#FFB3C1" />
 </vector>
