@@ -42,6 +42,8 @@ data class CaptionSettings(
     val endpointSensitivity: String = "accurate",
     val enableAudioAgc: Boolean = true,
     val enableDcFilter: Boolean = true,
+    val tinyAsrLowCpu: Boolean = true,
+    val tinyAsrBeamWidth: Int = 2,
 
     // App appearance, localization & history
     val appThemeMode: String = "system",

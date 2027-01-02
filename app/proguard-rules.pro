@@ -2,6 +2,9 @@
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
 
+# TinyASR JNI bridge methods and callbacks must not be stripped or renamed
+-keep class com.siam38.livesubpro.speech.TinyAsrNative { *; }
+
 # Moshi Kotlin reflection adapters for API/data models
 -keep class kotlin.Metadata { *; }
 -keepclassmembers class * {

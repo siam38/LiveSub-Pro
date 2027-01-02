@@ -29,6 +29,8 @@ import com.siam38.livesubpro.settings.TranslationBackend
 import com.siam38.livesubpro.speech.RecognitionStatus
 import com.siam38.livesubpro.speech.SherpaModel
 import com.siam38.livesubpro.speech.SherpaModelCatalog
+import com.siam38.livesubpro.speech.TinyAsrModelCatalog
+import com.siam38.livesubpro.speech.TinyAsrPack
 import com.siam38.livesubpro.update.InstallLaunchResult
 import com.siam38.livesubpro.update.UpdateDownloadState
 import com.siam38.livesubpro.update.UpdateInfo
@@ -78,7 +80,7 @@ class MainViewModel(
                 var shouldShowUnsupported = mutableState.value.showUnsupportedModal
 
                 if (specs.tier == CompatibilityTier.UNSUPPORTED && !settings.compatibilityOverride) {
-                    if (settings.sttBackend == SttBackend.LOCAL_SHERPA || settings.translationBackend == TranslationBackend.ML_KIT) {
+                    if (settings.sttBackend.isOnDevice || settings.translationBackend == TranslationBackend.ML_KIT) {
                         if (settings.compatibilityGateDone) {
                             shouldShowUnsupported = true
                         }
@@ -104,7 +106,7 @@ class MainViewModel(
                         showUnsupportedModal = shouldShowUnsupported
                     )
                 }
-                refreshSherpaDerived()
+                refreshOnDeviceModelsDerived()
                 clearStaleSetupErrorIfReady()
             }
         }
@@ -149,14 +151,41 @@ class MainViewModel(
         }
         viewModelScope.launch {
             container.sherpaModelStore.state.collectLatest { sherpa ->
-                val totalBytes = withContext(Dispatchers.IO) {
+                val sherpaBytes = withContext(Dispatchers.IO) {
                     container.sherpaModelStore.totalInstalledBytes()
                 }
-                mutableState.update {
-                    it.copy(sherpaModels = sherpa, installedModelsBytes = totalBytes)
+                mutableState.update { curr ->
+                    curr.copy(
+                        sherpaModels = sherpa,
+                        sherpaInstalledBytes = sherpaBytes,
+                        installedModelsBytes = sherpaBytes + curr.tinyAsrInstalledBytes
+                    )
                 }
-                refreshSherpaDerived()
+                refreshOnDeviceModelsDerived()
                 clearStaleSetupErrorIfReady()
+            }
+        }
+        viewModelScope.launch {
+            container.tinyAsrModelStore.state.collectLatest { tiny ->
+                val tinyBytes = withContext(Dispatchers.IO) {
+                    container.tinyAsrModelStore.totalInstalledBytes()
+                }
+                val vadReady = container.tinyAsrModelStore.isVadInstalled()
+                mutableState.update { curr ->
+                    curr.copy(
+                        tinyAsrModels = tiny,
+                        tinyAsrVadInstalled = vadReady,
+                        tinyAsrInstalledBytes = tinyBytes,
+                        installedModelsBytes = curr.sherpaInstalledBytes + tinyBytes
+                    )
+                }
+                refreshOnDeviceModelsDerived()
+                clearStaleSetupErrorIfReady()
+            }
+        }
+        viewModelScope.launch {
+            container.tinyAsrModelStore.vadInstalled.collectLatest { vadReady ->
+                mutableState.update { it.copy(tinyAsrVadInstalled = vadReady) }
             }
         }
         if (BuildConfig.GITHUB_SELF_UPDATE_ENABLED) {
@@ -298,9 +327,12 @@ class MainViewModel(
             container.settingsRepository.update { current ->
                 val newSource = current.targetLanguageCode
                 val newTarget = current.sourceLanguageCode
-                if (current.sttBackend == SttBackend.LOCAL_SHERPA &&
-                    SherpaModelCatalog.defaultFor(newSource) == null
-                ) {
+                val supported = when (current.sttBackend) {
+                    SttBackend.LOCAL_SHERPA -> SherpaModelCatalog.defaultFor(newSource) != null
+                    SttBackend.LOCAL_TINYASR -> TinyAsrModelCatalog.defaultFor(newSource) != null
+                    else -> true
+                }
+                if (!supported) {
                     current
                 } else {
                     current.copy(
@@ -432,6 +464,16 @@ class MainViewModel(
         viewModelScope.launch { container.settingsRepository.update { it.copy(enableDcFilter = enabled) } }
     }
 
+    fun updateTinyAsrLowCpu(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.update { it.copy(tinyAsrLowCpu = enabled) } }
+    }
+
+    fun updateTinyAsrBeamWidth(beamWidth: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(tinyAsrBeamWidth = beamWidth.coerceIn(1, 4)) }
+        }
+    }
+
     fun updateAppThemeMode(mode: String) {
         viewModelScope.launch { container.settingsRepository.update { it.copy(appThemeMode = mode) } }
     }
@@ -459,13 +501,14 @@ class MainViewModel(
     fun applyProfile(profile: CaptionProfile) {
         viewModelScope.launch {
             container.settingsRepository.update { current ->
-                val validSource = if (
-                    current.sttBackend == SttBackend.LOCAL_SHERPA &&
-                    SherpaModelCatalog.defaultFor(profile.sourceLanguage) == null
-                ) {
-                    current.sourceLanguageCode
-                } else {
-                    profile.sourceLanguage
+                val validSource = when (current.sttBackend) {
+                    SttBackend.LOCAL_SHERPA ->
+                        if (SherpaModelCatalog.defaultFor(profile.sourceLanguage) == null) current.sourceLanguageCode
+                        else profile.sourceLanguage
+                    SttBackend.LOCAL_TINYASR ->
+                        if (TinyAsrModelCatalog.defaultFor(profile.sourceLanguage) == null) current.sourceLanguageCode
+                        else profile.sourceLanguage
+                    else -> profile.sourceLanguage
                 }
                 current.copy(
                     sourceLanguageCode = validSource,
@@ -494,7 +537,11 @@ class MainViewModel(
         viewModelScope.launch {
             container.settingsRepository.update { current ->
                 val adjustedBackend = if (source == AudioSource.SYSTEM && current.sttBackend == SttBackend.ANDROID_BUILT_IN) {
-                    SttBackend.LOCAL_SHERPA
+                    if (container.tinyAsrModelStore.installedPackFor(current.sourceLanguageCode) != null) {
+                        SttBackend.LOCAL_TINYASR
+                    } else {
+                        SttBackend.LOCAL_SHERPA
+                    }
                 } else {
                     current.sttBackend
                 }
@@ -515,12 +562,54 @@ class MainViewModel(
         container.sherpaModelStore.delete(model)
     }
 
-    private fun refreshSherpaDerived() {
+    fun downloadTinyAsrPack(pack: TinyAsrPack) {
+        container.tinyAsrModelStore.download(pack)
+    }
+
+    fun cancelTinyAsrDownload(pack: TinyAsrPack) {
+        container.tinyAsrModelStore.cancelDownload(pack)
+    }
+
+    fun deleteTinyAsrPack(pack: TinyAsrPack) {
+        container.tinyAsrModelStore.delete(pack)
+    }
+
+    /**
+     * Activates an on-device backend and optionally sets a matching source language in one atomic update
+     * (used by the redesigned Model Manager when tapping "Use" on an installed model pack).
+     */
+    fun activateOnDeviceModel(backend: SttBackend, preferredSourceCode: String? = null) {
+        val specs = mutableState.value.deviceSpecs
+        if (specs?.tier == CompatibilityTier.UNSUPPORTED && !mutableState.value.settings.compatibilityOverride && backend.isOnDevice) {
+            mutableState.update { it.copy(showUnsupportedModal = true) }
+            return
+        }
+        viewModelScope.launch {
+            container.settingsRepository.update { current ->
+                val candidateSource = preferredSourceCode?.takeIf { it.isNotBlank() } ?: current.sourceLanguageCode
+                val adjustedSource = when (backend) {
+                    SttBackend.LOCAL_SHERPA ->
+                        if (SherpaModelCatalog.defaultFor(candidateSource) != null) candidateSource else "en"
+                    SttBackend.LOCAL_TINYASR ->
+                        if (TinyAsrModelCatalog.defaultFor(candidateSource) != null) candidateSource else "en"
+                    else -> candidateSource
+                }
+                current.copy(
+                    sttBackend = backend,
+                    sourceLanguageCode = adjustedSource
+                )
+            }
+        }
+    }
+
+    private fun refreshOnDeviceModelsDerived() {
         val source = mutableState.value.settings.sourceLanguageCode
         mutableState.update {
             it.copy(
                 sherpaActiveModel = container.sherpaModelStore.installedModelFor(source),
-                sherpaNeededModel = SherpaModelCatalog.defaultFor(source)
+                sherpaNeededModel = SherpaModelCatalog.defaultFor(source),
+                tinyAsrActivePack = container.tinyAsrModelStore.installedPackFor(source),
+                tinyAsrNeededPack = TinyAsrModelCatalog.defaultFor(source)
             )
         }
     }
@@ -537,8 +626,13 @@ class MainViewModel(
         if (!isSetupError) return
 
         val permissionsOk = hasOverlayPermission() && hasMicPermission()
-        val modelOk = ui.settings.sttBackend != SttBackend.LOCAL_SHERPA ||
-            container.sherpaModelStore.installedModelFor(ui.settings.sourceLanguageCode) != null
+        val modelOk = when (ui.settings.sttBackend) {
+            SttBackend.LOCAL_SHERPA ->
+                container.sherpaModelStore.installedModelFor(ui.settings.sourceLanguageCode) != null
+            SttBackend.LOCAL_TINYASR ->
+                container.tinyAsrModelStore.installedPackFor(ui.settings.sourceLanguageCode) != null
+            else -> true
+        }
         if (permissionsOk && modelOk) {
             container.runtimeStore.update {
                 it.copy(lastError = null, status = RecognitionStatus.IDLE)
@@ -548,19 +642,20 @@ class MainViewModel(
 
     fun updateSttBackend(backend: SttBackend) {
         val specs = mutableState.value.deviceSpecs
-        if (specs?.tier == CompatibilityTier.UNSUPPORTED && !mutableState.value.settings.compatibilityOverride && backend == SttBackend.LOCAL_SHERPA) {
+        if (specs?.tier == CompatibilityTier.UNSUPPORTED && !mutableState.value.settings.compatibilityOverride && backend.isOnDevice) {
             mutableState.update { it.copy(showUnsupportedModal = true) }
             return
         }
         viewModelScope.launch {
             container.settingsRepository.update { current ->
-                val adjustedSource = if (
-                    backend == SttBackend.LOCAL_SHERPA &&
-                    SherpaModelCatalog.defaultFor(current.sourceLanguageCode) == null
-                ) {
-                    "en"
-                } else {
-                    current.sourceLanguageCode
+                val adjustedSource = when (backend) {
+                    SttBackend.LOCAL_SHERPA ->
+                        if (SherpaModelCatalog.defaultFor(current.sourceLanguageCode) == null) "en"
+                        else current.sourceLanguageCode
+                    SttBackend.LOCAL_TINYASR ->
+                        if (TinyAsrModelCatalog.defaultFor(current.sourceLanguageCode) == null) "en"
+                        else current.sourceLanguageCode
+                    else -> current.sourceLanguageCode
                 }
                 val adjustedAudio = if (
                     backend == SttBackend.ANDROID_BUILT_IN &&
@@ -603,7 +698,7 @@ class MainViewModel(
                 )
                 if (overrideOnDevice) {
                     next.copy(
-                        sttBackend = SttBackend.LOCAL_SHERPA,
+                        sttBackend = if (curr.sttBackend.isOnDevice) curr.sttBackend else SttBackend.LOCAL_TINYASR,
                         translationBackend = TranslationBackend.ML_KIT
                     )
                 } else {

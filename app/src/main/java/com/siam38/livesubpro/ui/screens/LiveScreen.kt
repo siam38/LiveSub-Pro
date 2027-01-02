@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -38,17 +40,18 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,10 +69,13 @@ import com.siam38.livesubpro.settings.AudioSource
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.speech.RecognitionStatus
 import com.siam38.livesubpro.speech.SherpaModelCatalog
+import com.siam38.livesubpro.speech.TinyAsrModelCatalog
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
+import com.siam38.livesubpro.ui.components.EngineChoiceCard
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.SectionLabel
+import com.siam38.livesubpro.ui.components.SegmentedCardPosition
 import com.siam38.livesubpro.ui.components.StudioDivider
 import com.siam38.livesubpro.ui.components.StudioGroup
 import com.siam38.livesubpro.ui.components.StudioRow
@@ -77,7 +83,9 @@ import com.siam38.livesubpro.ui.components.StudioSegmentedBar
 import com.siam38.livesubpro.ui.components.StudioStatusPill
 import com.siam38.livesubpro.ui.components.StudioSwitchRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.components.WavyDownloadProgressBar
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
+import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
 
@@ -108,28 +116,41 @@ fun LiveScreen(
     val isLive = runtime.running
     val isPaused = runtime.paused
 
-    val sherpaRequired = settings.sttBackend == SttBackend.LOCAL_SHERPA
-    val missingModel = sherpaRequired && uiState.sherpaActiveModel == null
-    val neededModel = uiState.sherpaNeededModel
-    val neededModelState = neededModel?.let { uiState.sherpaModels[it.id] }
+    val onDeviceRequired = settings.sttBackend.isOnDevice
+    val missingModel = onDeviceRequired && !uiState.hasActiveOnDeviceModel
 
-    val installedSherpaLangs = remember(uiState.sherpaModels) {
-        SherpaModelCatalog.ALL
-            .filter { uiState.sherpaModels[it.id]?.installed == true }
-            .flatMap { it.languages }
-            .map { it.lowercase() }
-            .toSet()
+    val neededSherpaModel = uiState.sherpaNeededModel
+    val neededSherpaState = neededSherpaModel?.let { uiState.sherpaModels[it.id] }
+    val neededTinyPack = uiState.tinyAsrNeededPack
+    val neededTinyState = neededTinyPack?.let { uiState.tinyAsrModels[it.id] }
+
+    val installedOnDeviceLangs = remember(settings.sttBackend, uiState.sherpaModels, uiState.tinyAsrModels) {
+        when (settings.sttBackend) {
+            SttBackend.LOCAL_TINYASR -> TinyAsrModelCatalog.ALL
+                .filter { uiState.tinyAsrModels[it.id]?.installed == true }
+                .flatMap { it.baseCodes + it.languages.map { l -> l.lowercase(Locale.ROOT) } }
+                .toSet()
+            SttBackend.LOCAL_SHERPA -> SherpaModelCatalog.ALL
+                .filter { uiState.sherpaModels[it.id]?.installed == true }
+                .flatMap { it.languages }
+                .map { it.lowercase(Locale.ROOT) }
+                .toSet()
+            else -> emptySet()
+        }
     }
 
     val sourceLangName = uiState.availableSourceLanguages
         .firstOrNull { it.code.equals(settings.sourceLanguageCode, ignoreCase = true) }?.name
-        ?: settings.sourceLanguageCode.uppercase(Locale.US)
+        ?: TinyAsrModelCatalog.displayNameForCode(settings.sourceLanguageCode)
     val targetLangName = uiState.availableTargetLanguages
         .firstOrNull { it.code.equals(settings.targetLanguageCode, ignoreCase = true) }?.name
         ?: settings.targetLanguageCode.uppercase(Locale.US)
 
-    val canSwap = settings.sttBackend != SttBackend.LOCAL_SHERPA ||
-        SherpaModelCatalog.defaultFor(settings.targetLanguageCode) != null
+    val canSwap = when (settings.sttBackend) {
+        SttBackend.LOCAL_TINYASR -> TinyAsrModelCatalog.defaultFor(settings.targetLanguageCode) != null
+        SttBackend.LOCAL_SHERPA -> SherpaModelCatalog.defaultFor(settings.targetLanguageCode) != null
+        else -> true
+    }
 
     val permissionsReady = uiState.overlayPermissionGranted && uiState.micPermissionGranted
     val readyToStart = permissionsReady && !missingModel
@@ -408,13 +429,42 @@ fun LiveScreen(
                             )
                             hasPrev = true
                         }
-                        if (missingModel && neededModel != null) {
+                        val hasNeededPack = when (settings.sttBackend) {
+                            SttBackend.LOCAL_TINYASR -> neededTinyPack != null
+                            SttBackend.LOCAL_SHERPA -> neededSherpaModel != null
+                            else -> false
+                        }
+                        if (missingModel && hasNeededPack) {
+                            val isDownloading = when (settings.sttBackend) {
+                                SttBackend.LOCAL_TINYASR -> neededTinyState?.downloading == true
+                                SttBackend.LOCAL_SHERPA -> neededSherpaState?.downloading == true
+                                else -> false
+                            }
+                            val dlProgress = when (settings.sttBackend) {
+                                SttBackend.LOCAL_TINYASR -> neededTinyState?.progress ?: 0f
+                                SttBackend.LOCAL_SHERPA -> neededSherpaState?.progress ?: 0f
+                                else -> 0f
+                            }
+                            val dlError = when (settings.sttBackend) {
+                                SttBackend.LOCAL_TINYASR -> neededTinyState?.error
+                                SttBackend.LOCAL_SHERPA -> neededSherpaState?.error
+                                else -> null
+                            }
+                            val packDisplay = when (settings.sttBackend) {
+                                SttBackend.LOCAL_TINYASR -> "${neededTinyPack!!.displayName} (~${neededTinyPack.downloadSizeMb} MB)"
+                                SttBackend.LOCAL_SHERPA -> "${neededSherpaModel!!.displayName} (~${neededSherpaModel.totalSizeMb} MB)"
+                                else -> ""
+                            }
                             if (hasPrev) StudioDivider(indentStart = true)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = neededModelState?.downloading != true) {
-                                        viewModel.downloadSherpaModel(neededModel)
+                                    .clickable(enabled = !isDownloading) {
+                                        when (settings.sttBackend) {
+                                            SttBackend.LOCAL_TINYASR -> neededTinyPack?.let { viewModel.downloadTinyAsrPack(it) }
+                                            SttBackend.LOCAL_SHERPA -> neededSherpaModel?.let { viewModel.downloadSherpaModel(it) }
+                                            else -> Unit
+                                        }
                                     }
                                     .padding(horizontal = 16.dp, vertical = 13.dp)
                             ) {
@@ -441,17 +491,23 @@ fun LiveScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = if (neededModelState?.downloading == true) {
-                                                t.format("Downloading… %d%%", (neededModelState.progress * 100).toInt())
+                                            text = if (isDownloading) {
+                                                t.format("Downloading… %d%%", (dlProgress * 100).toInt())
                                             } else {
-                                                "${neededModel.displayName} (~${neededModel.totalSizeMb} MB)"
+                                                packDisplay
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    if (neededModelState?.downloading == true) {
-                                        TextButton(onClick = { viewModel.cancelSherpaModelDownload(neededModel) }) {
+                                    if (isDownloading) {
+                                        TextButton(onClick = {
+                                            when (settings.sttBackend) {
+                                                SttBackend.LOCAL_TINYASR -> neededTinyPack?.let { viewModel.cancelTinyAsrDownload(it) }
+                                                SttBackend.LOCAL_SHERPA -> neededSherpaModel?.let { viewModel.cancelSherpaModelDownload(it) }
+                                                else -> Unit
+                                            }
+                                        }) {
                                             Text(t["Cancel"])
                                         }
                                     } else {
@@ -462,20 +518,14 @@ fun LiveScreen(
                                         )
                                     }
                                 }
-                                if (neededModelState?.downloading == true) {
+                                if (isDownloading) {
                                     Spacer(Modifier.height(10.dp))
-                                    LinearProgressIndicator(
-                                        progress = { neededModelState.progress.coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                    )
+                                    WavyDownloadProgressBar(progress = dlProgress)
                                 }
-                                neededModelState?.error?.let { dlErr ->
+                                dlError?.let { errText ->
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = dlErr,
+                                        text = errText,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.liveRed
                                     )
@@ -576,7 +626,7 @@ fun LiveScreen(
                         )
                     }
 
-                    if (settings.sttBackend != SttBackend.LOCAL_SHERPA) {
+                    if (!settings.sttBackend.isOnDevice) {
                         StudioDivider()
                         StudioSwitchRow(
                             title = t["Auto-detect source"],
@@ -602,11 +652,14 @@ fun LiveScreen(
                 Spacer(Modifier.height(10.dp))
                 StudioGroup {
                     val engineLabel = when (settings.sttBackend) {
+                        SttBackend.LOCAL_TINYASR -> t["On-Device TinyASR"]
                         SttBackend.LOCAL_SHERPA -> t["On-Device Sherpa"]
                         SttBackend.ANDROID_BUILT_IN -> t["Android Built-in"]
                         SttBackend.REMOTE_WHISPER -> t["Remote Whisper"]
                     }
                     val engineSub = when (settings.sttBackend) {
+                        SttBackend.LOCAL_TINYASR -> uiState.tinyAsrActivePack?.displayName
+                            ?: t.format("No model installed for %s", sourceLangName)
                         SttBackend.LOCAL_SHERPA -> uiState.sherpaActiveModel?.displayName
                             ?: t.format("No model installed for %s", sourceLangName)
                         SttBackend.ANDROID_BUILT_IN -> t["Device microphone recognizer"]
@@ -615,15 +668,16 @@ fun LiveScreen(
                     StudioRow(
                         title = t["Speech Engine"],
                         subtitle = engineSub,
-                        icon = Icons.Default.GraphicEq,
+                        icon = if (settings.sttBackend == SttBackend.LOCAL_TINYASR) Icons.Default.AutoAwesome else Icons.Default.GraphicEq,
                         trailingText = engineLabel,
                         onClick = { showEnginePicker = true }
                     )
-                    if (settings.sttBackend == SttBackend.LOCAL_SHERPA) {
+                    if (settings.sttBackend.isOnDevice) {
                         StudioDivider(indentStart = true)
                         StudioRow(
                             title = t["Speech Models"],
                             subtitle = t.format("%d installed on device", uiState.installedModelCount),
+                            icon = Icons.Default.Download,
                             onClick = onOpenModels
                         )
                     }
@@ -711,7 +765,7 @@ fun LiveScreen(
             title = t["Source (spoken)"],
             languages = uiState.availableSourceLanguages,
             selectedCode = settings.sourceLanguageCode,
-            installedBadgeCodes = if (settings.sttBackend == SttBackend.LOCAL_SHERPA) installedSherpaLangs else emptySet(),
+            installedBadgeCodes = if (settings.sttBackend.isOnDevice) installedOnDeviceLangs else emptySet(),
             onSelect = { viewModel.updateSource(it) },
             onDismiss = { showSourcePicker = false }
         )
@@ -728,12 +782,16 @@ fun LiveScreen(
     }
 
     if (showEnginePicker) {
-        EnginePickerDialog(
+        EnginePickerSheet(
             selected = settings.sttBackend,
             audioSource = settings.audioSource,
             onSelect = {
                 viewModel.updateSttBackend(it)
                 showEnginePicker = false
+            },
+            onOpenModels = {
+                showEnginePicker = false
+                onOpenModels()
             },
             onDismiss = { showEnginePicker = false }
         )
@@ -748,67 +806,103 @@ fun LiveScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EnginePickerDialog(
+private fun EnginePickerSheet(
     selected: SttBackend,
     audioSource: AudioSource,
     onSelect: (SttBackend) -> Unit,
+    onOpenModels: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val t = LocalUiStrings.current
-    val options = listOf(
-        Triple(SttBackend.LOCAL_SHERPA, t["On-Device Sherpa"], t["Fast streaming neural ASR · Works fully offline with System Audio & Mic"]),
-        Triple(SttBackend.ANDROID_BUILT_IN, t["Android Built-in"], t["Uses Android's built-in speech recognizer (switches audio source to Microphone)"]),
-        Triple(SttBackend.REMOTE_WHISPER, t["Remote Whisper"], t["Streams captured audio to your own self-hosted Whisper HTTP endpoint"])
-    )
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(t["Speech Engine"], style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { (backend, title, desc) ->
-                    val isSelected = backend == selected
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        else LocalStudioPalette.current.surfaceSubtle,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSelected) MaterialTheme.colorScheme.primary else LocalStudioPalette.current.hairline
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(backend) }
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (backend == SttBackend.ANDROID_BUILT_IN && audioSource == AudioSource.SYSTEM) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = t["Switches capture mode to Microphone"],
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.md)
+                .padding(bottom = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = t["Speech Engine"],
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = t["Both offline engines coexist — switch anytime without losing downloaded packs."],
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(t["Close"]) }
+
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)) {
+                EngineChoiceCard(
+                    title = t["On-Device TinyASR"],
+                    subtitle = t["Telegram's ultra-compact neural ASR with native punctuation and smart glossary biasing."],
+                    icon = Icons.Default.AutoAwesome,
+                    highlights = listOf(t["75+ languages"], t["~30–39 MB / pack"], t["System Audio & Mic"]),
+                    recommendedBadge = t["Recommended"],
+                    selected = selected == SttBackend.LOCAL_TINYASR,
+                    position = SegmentedCardPosition.TOP,
+                    onSelect = { onSelect(SttBackend.LOCAL_TINYASR) }
+                )
+                EngineChoiceCard(
+                    title = t["On-Device Sherpa"],
+                    subtitle = t["Fast streaming neural ASR · Works fully offline with System Audio & Mic"],
+                    icon = Icons.Default.GraphicEq,
+                    highlights = listOf(t["11 core languages"], t["~73–339 MB / pack"], t["Bilingual ZH+EN"]),
+                    selected = selected == SttBackend.LOCAL_SHERPA,
+                    position = SegmentedCardPosition.MIDDLE,
+                    onSelect = { onSelect(SttBackend.LOCAL_SHERPA) }
+                )
+                EngineChoiceCard(
+                    title = t["Android Built-in"],
+                    subtitle = t["Uses Android's built-in speech recognizer (switches audio source to Microphone)"],
+                    icon = Icons.Default.Mic,
+                    highlights = listOf(t["Zero model download"], t["Microphone"]),
+                    statusNote = if (audioSource == AudioSource.SYSTEM) t["Switches capture mode to Microphone"] else null,
+                    selected = selected == SttBackend.ANDROID_BUILT_IN,
+                    position = SegmentedCardPosition.MIDDLE,
+                    onSelect = { onSelect(SttBackend.ANDROID_BUILT_IN) }
+                )
+                EngineChoiceCard(
+                    title = t["Remote Whisper"],
+                    subtitle = t["Streams captured audio to your own self-hosted Whisper HTTP endpoint"],
+                    icon = Icons.Default.CloudQueue,
+                    highlights = listOf(t["Self-hosted server"], t["System Audio & Mic"]),
+                    selected = selected == SttBackend.REMOTE_WHISPER,
+                    position = SegmentedCardPosition.BOTTOM,
+                    onSelect = { onSelect(SttBackend.REMOTE_WHISPER) }
+                )
+            }
+
+            FilledTonalButton(
+                onClick = onOpenModels,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(AppSpacing.xs))
+                Text(t["Manage Speech Models"], style = MaterialTheme.typography.labelLarge)
+            }
         }
-    )
+    }
 }
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

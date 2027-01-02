@@ -10,7 +10,9 @@ import com.siam38.livesubpro.data.SettingsRepository
 import com.siam38.livesubpro.data.TranscriptHistoryStore
 import com.siam38.livesubpro.service.CaptionRuntimeStore
 import com.siam38.livesubpro.speech.LocalSherpaSttClient
+import com.siam38.livesubpro.speech.LocalTinyAsrSttClient
 import com.siam38.livesubpro.speech.SherpaModelStore
+import com.siam38.livesubpro.speech.TinyAsrModelStore
 import com.siam38.livesubpro.translation.LanguageCatalogStore
 import com.siam38.livesubpro.translation.LibreTranslateRepository
 import com.siam38.livesubpro.translation.MlKitTranslationRepository
@@ -43,6 +45,8 @@ class AppContainer(context: Context) {
     val glossary: GlossaryRepository = FileGlossaryRepository(context.applicationContext)
     val sherpaModelStore: SherpaModelStore = SherpaModelStore(context.applicationContext)
     val localSherpaClient: LocalSherpaSttClient = LocalSherpaSttClient(sherpaModelStore)
+    val tinyAsrModelStore: TinyAsrModelStore = TinyAsrModelStore(context.applicationContext)
+    val localTinyAsrClient: LocalTinyAsrSttClient = LocalTinyAsrSttClient(tinyAsrModelStore)
     val languageCatalogStore: LanguageCatalogStore = LanguageCatalogStore(settingsRepository, appScope)
     val updateChecker: UpdateChecker = UpdateChecker()
     val updateDownloader: UpdateDownloader = UpdateDownloader(context.applicationContext, appScope)

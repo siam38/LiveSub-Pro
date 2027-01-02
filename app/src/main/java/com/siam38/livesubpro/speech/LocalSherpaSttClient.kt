@@ -217,7 +217,7 @@ class SherpaStreamingSession internal constructor(
     private var reusableFloats = FloatArray(DEFAULT_FRAME_SAMPLES)
     @Volatile private var closed = false
 
-    val lastConditionedRms: Float
+    override val lastConditionedRms: Float
         get() = audioPreprocessor.lastConditionedRms
 
     override fun feed(pcm: ByteArray, length: Int): SttFeedResult {

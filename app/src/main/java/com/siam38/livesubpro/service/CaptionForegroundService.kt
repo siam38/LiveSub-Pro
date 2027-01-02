@@ -184,6 +184,12 @@ class CaptionForegroundService : Service() {
                 failAndStop("No speech model downloaded for '$sttLanguageCode' yet. Open Tools → Speech Models to download it.")
                 return@launch
             }
+            if (settings.sttBackend == SttBackend.LOCAL_TINYASR &&
+                app.container.tinyAsrModelStore.installedPackFor(sttLanguageCode) == null
+            ) {
+                failAndStop("No speech model downloaded for '$sttLanguageCode' yet. Open Tools → Speech Models to download it.")
+                return@launch
+            }
 
             if (currentAudioSource == AudioSource.SYSTEM) {
                 val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -248,7 +254,9 @@ class CaptionForegroundService : Service() {
         val sttBaseUrl: String,
         val endpointSensitivity: String,
         val enableAudioAgc: Boolean,
-        val enableDcFilter: Boolean
+        val enableDcFilter: Boolean,
+        val tinyAsrLowCpu: Boolean,
+        val tinyAsrBeamWidth: Int
     )
 
     private fun observeLiveSettingsChanges(@Suppress("UNUSED_PARAMETER") initial: CaptionSettings) {
@@ -282,7 +290,9 @@ class CaptionForegroundService : Service() {
                         sttBaseUrl = it.sttBaseUrl,
                         endpointSensitivity = it.endpointSensitivity,
                         enableAudioAgc = it.enableAudioAgc,
-                        enableDcFilter = it.enableDcFilter
+                        enableDcFilter = it.enableDcFilter,
+                        tinyAsrLowCpu = it.tinyAsrLowCpu,
+                        tinyAsrBeamWidth = it.tinyAsrBeamWidth
                     )
                 }
                 .distinctUntilChanged()
@@ -301,6 +311,14 @@ class CaptionForegroundService : Service() {
                     val settingsNow = app.container.settingsRepository.settingsFlow.first()
                     if (settingsNow.sttBackend == SttBackend.LOCAL_SHERPA &&
                         app.container.sherpaModelStore.installedModelFor(next.sourceLanguageCode) == null
+                    ) {
+                        app.container.runtimeStore.update {
+                            it.copy(lastError = "Download the speech model for '${next.sourceLanguageCode}' before switching.")
+                        }
+                        return@collectLatest
+                    }
+                    if (settingsNow.sttBackend == SttBackend.LOCAL_TINYASR &&
+                        app.container.tinyAsrModelStore.installedPackFor(next.sourceLanguageCode) == null
                     ) {
                         app.container.runtimeStore.update {
                             it.copy(lastError = "Download the speech model for '${next.sourceLanguageCode}' before switching.")
@@ -368,6 +386,32 @@ class CaptionForegroundService : Service() {
             }
 
             when (effectiveBackend) {
+                SttBackend.LOCAL_TINYASR -> {
+                    val glossaryPhrases = runCatching {
+                        app.container.glossary.list().map { it.phrase }
+                    }.getOrDefault(emptyList())
+                    app.container.localTinyAsrClient.apply {
+                        lowCpuMode = settings.tinyAsrLowCpu
+                        beamWidth = settings.tinyAsrBeamWidth
+                        enableAudioAgc = settings.enableAudioAgc
+                        enableDcFilter = settings.enableDcFilter
+                        contextPhrases = glossaryPhrases
+                    }
+                    val engine = StreamingSttEngine(
+                        context = this@CaptionForegroundService,
+                        audioSource = currentAudioSource,
+                        mediaProjection = activeMediaProjection,
+                        languageCode = sttLanguageCode,
+                        sttClient = app.container.localTinyAsrClient,
+                        scope = serviceScope,
+                        onResult = onSpeechResult,
+                        onError = errorSink,
+                        ownsProjection = false
+                    )
+                    speechEngine = engine
+                    observeEngineStatus(engine.status)
+                    engine.start()
+                }
                 SttBackend.LOCAL_SHERPA -> {
                     app.container.localSherpaClient.apply {
                         endpointSensitivity = settings.endpointSensitivity
@@ -617,7 +661,7 @@ class CaptionForegroundService : Service() {
                 text = preGlossaryText,
                 sourceCode = captionSettings.sourceLanguageCode,
                 targetCode = captionSettings.targetLanguageCode,
-                autoDetect = captionSettings.autoDetectSource && captionSettings.sttBackend != SttBackend.LOCAL_SHERPA
+                autoDetect = captionSettings.autoDetectSource && !captionSettings.sttBackend.isOnDevice
             )
         }
         if (rawTranslated.isBlank()) return
@@ -751,8 +795,8 @@ class CaptionForegroundService : Service() {
         val engineToStop = speechEngine
         speechEngine = null
 
-        // Stop audio capture immediately, flush debounced history, and release native Sherpa
-        // recognizer strictly AFTER stopAndJoin() finishes, serialized by engineLifecycleMutex.
+        // Stop audio capture immediately, flush debounced history, and release native ASR
+        // engines strictly AFTER stopAndJoin() finishes, serialized by engineLifecycleMutex.
         try { engineToStop?.stop() } catch (_: Throwable) {}
         workerScope.launch {
             runCatching { app.container.transcriptHistory.flush() }
@@ -760,6 +804,7 @@ class CaptionForegroundService : Service() {
                 try { engineToStop?.stopAndJoin() } catch (_: Throwable) {}
                 if (!captionSessionActive.get()) {
                     runCatching { app.container.localSherpaClient.release() }
+                    runCatching { app.container.localTinyAsrClient.release() }
                 }
             }
         }

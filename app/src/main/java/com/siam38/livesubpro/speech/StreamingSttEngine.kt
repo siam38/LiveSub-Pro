@@ -300,9 +300,10 @@ class StreamingSttEngine(
                 val avgAbs = averageAbsAmplitude(shortBuffer, read)
                 val isSilentRaw = avgAbs < SILENCE_AVERAGE_ABS_THRESHOLD
 
-                val result = localSession.feedShorts(shortBuffer, read)
-                val conditionedRms = (localSession as? SherpaStreamingSession)?.lastConditionedRms ?: 0f
-                val isSilent = isSilentRaw && conditionedRms < CONDITIONED_SILENCE_RMS && result.text.isBlank()
+                val events = localSession.feedEvents(shortBuffer, read)
+                val conditionedRms = localSession.lastConditionedRms
+                val hasAnyText = events.any { it.text.isNotBlank() }
+                val isSilent = isSilentRaw && conditionedRms < CONDITIONED_SILENCE_RMS && !hasAnyText
 
                 if (isSilent) {
                     silentChunkStreak += 1
@@ -319,21 +320,23 @@ class StreamingSttEngine(
                     reportError(null)
                 }
 
-                if (result.accepted) {
-                    // Sherpa hit a silence/max-segment boundary and emitted a finalized cue.
-                    if (result.text.isNotBlank()) {
-                        onResult(
-                            SpeechResult(
-                                result.text,
-                                isFinal = true,
-                                segmentEndMs = lastSpeechAtMs.takeIf { it > 0 }
+                for (result in events) {
+                    if (result.accepted) {
+                        // Engine hit a silence/EOU/max-segment boundary and emitted a finalized cue.
+                        if (result.text.isNotBlank()) {
+                            onResult(
+                                SpeechResult(
+                                    result.text,
+                                    isFinal = true,
+                                    segmentEndMs = lastSpeechAtMs.takeIf { it > 0 }
+                                )
                             )
-                        )
-                        lastEmittedPartial = ""
+                            lastEmittedPartial = ""
+                        }
+                    } else if (result.text.isNotBlank() && result.text != lastEmittedPartial) {
+                        onResult(SpeechResult(result.text, isFinal = false))
+                        lastEmittedPartial = result.text
                     }
-                } else if (result.text.isNotBlank() && result.text != lastEmittedPartial) {
-                    onResult(SpeechResult(result.text, isFinal = false))
-                    lastEmittedPartial = result.text
                 }
 
                 if (!paused && running && statusMutable.value != RecognitionStatus.LISTENING) {
@@ -341,12 +344,13 @@ class StreamingSttEngine(
                 }
             }
         } finally {
-            // Single-owner teardown: flush remainder, close native OnlineStream, release AudioRecord.
+            // Single-owner teardown: flush remainder, close native session, release AudioRecord.
             try {
                 if (terminalStatus == RecognitionStatus.IDLE) {
-                    val remainder = localSession.finish()
-                    if (remainder.isNotBlank()) {
-                        onResult(SpeechResult(remainder, isFinal = true))
+                    for (remainder in localSession.finishEvents()) {
+                        if (remainder.isNotBlank()) {
+                            onResult(SpeechResult(remainder, isFinal = true))
+                        }
                     }
                 }
             } catch (_: Throwable) {}

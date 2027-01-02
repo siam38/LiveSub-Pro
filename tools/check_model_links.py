@@ -10,7 +10,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-CATALOG = Path(__file__).resolve().parents[1] / "app/src/main/java/com/charles/livecaptionn/speech/SherpaModelCatalog.kt"
+CATALOG = Path(__file__).resolve().parents[1] / "app/src/main/java/com/siam38/livesubpro/speech/SherpaModelCatalog.kt"
 MODEL_BLOCK = re.compile(
     r'SherpaModel\s*\((.*?)\n\s*\)',
     re.DOTALL

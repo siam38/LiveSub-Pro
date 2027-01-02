@@ -198,6 +198,7 @@ fun SettingsScreen(
                     StudioChoiceRow(
                         title = t["Speech Engine"],
                         options = listOf(
+                            SttBackend.LOCAL_TINYASR to t["On-Device TinyASR"],
                             SttBackend.LOCAL_SHERPA to t["On-Device Sherpa"],
                             SttBackend.ANDROID_BUILT_IN to t["Android Built-in"],
                             SttBackend.REMOTE_WHISPER to t["Remote Whisper"]
@@ -205,25 +206,46 @@ fun SettingsScreen(
                         selected = settings.sttBackend,
                         onSelect = { viewModel.updateSttBackend(it) }
                     )
-                    StudioDivider()
-                    StudioChoiceRow(
-                        title = t["Endpoint sensitivity"],
-                        options = listOf(
-                            "fast" to "${t["Fast"]} (0.35s)",
-                            "balanced" to "${t["Balanced"]} (0.50s)",
-                            "accurate" to "${t["Accurate"]} (0.85s)",
-                            "relaxed" to "${t["Relaxed"]} (1.0s)",
-                            "patient" to "${t["Patient"]} (1.25s)"
-                        ),
-                        selected = settings.endpointSensitivity,
-                        onSelect = { viewModel.updateEndpointSensitivity(it) }
-                    )
-                    Text(
-                        text = t["Controls how quickly a pause finalizes a subtitle cue. Default is 0.85s; lower values suit rapid dialogue, higher values preserve longer pauses."],
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                    )
+                    if (settings.sttBackend == SttBackend.LOCAL_TINYASR) {
+                        StudioDivider()
+                        StudioSwitchRow(
+                            title = t["Low-CPU continuous mode"],
+                            subtitle = t["Recommended for long videos — reduces thermal load while keeping live captions smooth"],
+                            checked = settings.tinyAsrLowCpu,
+                            onCheckedChange = { viewModel.updateTinyAsrLowCpu(it) }
+                        )
+                        StudioDivider()
+                        StudioChoiceRow(
+                            title = t["Beam search accuracy"],
+                            options = listOf(
+                                1 to t["Fast (Greedy)"],
+                                2 to t["Balanced (Beam 2)"],
+                                4 to t["Accurate (Beam 4)"]
+                            ),
+                            selected = settings.tinyAsrBeamWidth.let { if (it == 1 || it == 2 || it == 4) it else 2 },
+                            onSelect = { viewModel.updateTinyAsrBeamWidth(it) }
+                        )
+                    } else if (settings.sttBackend == SttBackend.LOCAL_SHERPA) {
+                        StudioDivider()
+                        StudioChoiceRow(
+                            title = t["Endpoint sensitivity"],
+                            options = listOf(
+                                "fast" to "${t["Fast"]} (0.35s)",
+                                "balanced" to "${t["Balanced"]} (0.50s)",
+                                "accurate" to "${t["Accurate"]} (0.85s)",
+                                "relaxed" to "${t["Relaxed"]} (1.0s)",
+                                "patient" to "${t["Patient"]} (1.25s)"
+                            ),
+                            selected = settings.endpointSensitivity,
+                            onSelect = { viewModel.updateEndpointSensitivity(it) }
+                        )
+                        Text(
+                            text = t["Controls how quickly a pause finalizes a subtitle cue. Default is 0.85s; lower values suit rapid dialogue, higher values preserve longer pauses."],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        )
+                    }
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Adaptive gain (AGC)"],

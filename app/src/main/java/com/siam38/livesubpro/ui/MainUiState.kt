@@ -9,6 +9,9 @@ import com.siam38.livesubpro.settings.TranslationBackend
 import com.siam38.livesubpro.speech.SherpaModel
 import com.siam38.livesubpro.speech.SherpaModelCatalog
 import com.siam38.livesubpro.speech.SherpaModelState
+import com.siam38.livesubpro.speech.TinyAsrModelCatalog
+import com.siam38.livesubpro.speech.TinyAsrModelState
+import com.siam38.livesubpro.speech.TinyAsrPack
 import com.siam38.livesubpro.translation.MlKitLanguages
 import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository.UiLocalizationStage
 import com.siam38.livesubpro.update.UpdateCheckState
@@ -26,7 +29,13 @@ data class MainUiState(
     val sherpaModels: Map<String, SherpaModelState> = emptyMap(),
     val sherpaActiveModel: SherpaModel? = null,
     val sherpaNeededModel: SherpaModel? = null,
+    val tinyAsrModels: Map<String, TinyAsrModelState> = emptyMap(),
+    val tinyAsrActivePack: TinyAsrPack? = null,
+    val tinyAsrNeededPack: TinyAsrPack? = null,
+    val tinyAsrVadInstalled: Boolean = false,
     val installedModelsBytes: Long = 0L,
+    val sherpaInstalledBytes: Long = 0L,
+    val tinyAsrInstalledBytes: Long = 0L,
     val availableUpdate: UpdateInfo? = null,
     val updateCheckState: UpdateCheckState = UpdateCheckState(),
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
@@ -49,6 +58,8 @@ data class MainUiState(
     /** Languages the user is allowed to pick as the speech source, given the current STT backend. */
     val availableSourceLanguages: List<Language>
         get() = when (settings.sttBackend) {
+            SttBackend.LOCAL_TINYASR ->
+                TinyAsrModelCatalog.LANGUAGES.map { (code, name) -> Language(code, name) }
             SttBackend.LOCAL_SHERPA ->
                 SherpaModelCatalog.LANGUAGES.map { (code, name) -> Language(code, name) }
             SttBackend.REMOTE_WHISPER,
@@ -60,9 +71,33 @@ data class MainUiState(
     val availableTargetLanguages: List<Language>
         get() = translationLanguages()
 
+    /** Number of downloaded TinyASR packs. */
+    val installedTinyAsrCount: Int
+        get() = tinyAsrModels.values.count { it.installed }
+
     /** Number of downloaded Sherpa models. */
-    val installedModelCount: Int
+    val installedSherpaCount: Int
         get() = sherpaModels.values.count { it.installed }
+
+    /** Combined number of downloaded offline models across both TinyASR and Sherpa-ONNX. */
+    val installedModelCount: Int
+        get() = installedTinyAsrCount + installedSherpaCount
+
+    /** Whether the currently selected on-device backend has an installed model for the source language. */
+    val hasActiveOnDeviceModel: Boolean
+        get() = when (settings.sttBackend) {
+            SttBackend.LOCAL_TINYASR -> tinyAsrActivePack != null
+            SttBackend.LOCAL_SHERPA -> sherpaActiveModel != null
+            else -> true
+        }
+
+    /** Display name of the currently active offline model for the selected backend and source language. */
+    val activeOnDeviceModelName: String?
+        get() = when (settings.sttBackend) {
+            SttBackend.LOCAL_TINYASR -> tinyAsrActivePack?.displayName
+            SttBackend.LOCAL_SHERPA -> sherpaActiveModel?.displayName
+            else -> null
+        }
 
     /** Active non-skipped update ready to surface in banners/badges. */
     val visibleUpdate: UpdateInfo?

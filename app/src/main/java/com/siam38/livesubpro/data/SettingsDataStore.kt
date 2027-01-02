@@ -66,6 +66,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             p[ENDPOINT_SENSITIVITY] = next.endpointSensitivity
             p[ENABLE_AUDIO_AGC] = next.enableAudioAgc
             p[ENABLE_DC_FILTER] = next.enableDcFilter
+            p[TINYASR_LOW_CPU] = next.tinyAsrLowCpu
+            p[TINYASR_BEAM_WIDTH] = next.tinyAsrBeamWidth.coerceIn(1, 4)
             p[APP_THEME_MODE] = next.appThemeMode
             p[UI_LANG] = next.uiLanguageCode.ifBlank { "system" }
             p[ONBOARDING_COMPLETE] = next.onboardingComplete
@@ -121,6 +123,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             endpointSensitivity = this[ENDPOINT_SENSITIVITY] ?: defaults.endpointSensitivity,
             enableAudioAgc = this[ENABLE_AUDIO_AGC] ?: defaults.enableAudioAgc,
             enableDcFilter = this[ENABLE_DC_FILTER] ?: defaults.enableDcFilter,
+            tinyAsrLowCpu = this[TINYASR_LOW_CPU] ?: defaults.tinyAsrLowCpu,
+            tinyAsrBeamWidth = (this[TINYASR_BEAM_WIDTH] ?: defaults.tinyAsrBeamWidth).coerceIn(1, 4),
             appThemeMode = this[APP_THEME_MODE] ?: defaults.appThemeMode,
             uiLanguageCode = this[UI_LANG] ?: defaults.uiLanguageCode,
             onboardingComplete = this[ONBOARDING_COMPLETE] ?: defaults.onboardingComplete,
@@ -170,6 +174,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
         val ENDPOINT_SENSITIVITY = stringPreferencesKey("endpoint_sensitivity")
         val ENABLE_AUDIO_AGC = booleanPreferencesKey("enable_audio_agc")
         val ENABLE_DC_FILTER = booleanPreferencesKey("enable_dc_filter")
+        val TINYASR_LOW_CPU = booleanPreferencesKey("tinyasr_low_cpu")
+        val TINYASR_BEAM_WIDTH = intPreferencesKey("tinyasr_beam_width")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val UI_LANG = stringPreferencesKey("ui_language")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
