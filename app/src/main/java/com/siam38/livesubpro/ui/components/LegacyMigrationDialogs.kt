@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -121,22 +124,60 @@ private fun LegacyRebrandApologyDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
                 Text(
                     text = if (hasMultiple) {
-                        t["We're sorry for the inconvenience — multiple older versions of the app are still installed alongside LiveCap. Because LiveCap uses a clean new app identity (com.siam38.livecap), Android installed it separately instead of replacing them."]
+                        t["We're sorry for the inconvenience — multiple older versions are still installed alongside LiveCap. Because LiveCap uses a clean new app identity (com.siam38.livecap), Android installed it separately rather than replacing them."]
                     } else {
-                        t["We're sorry for the extra step — LiveSub Pro has been rebranded to LiveCap with a clean new package ID (com.siam38.livecap), TinyASR v11 by default, and a redesigned Cinema Studio interface."]
+                        t["We're sorry for the extra step — LiveSub Pro is now LiveCap with a clean new app identity (com.siam38.livecap), TinyASR v11 by default, and our redesigned Cinema Studio interface."]
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
+                // Clear, honest heads-up about one-time setup expectations
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = t["Quick one-time setup required"],
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = t["Because Android treats LiveCap as a fresh install, you'll need to re-grant overlay & microphone permissions and download your offline speech model once during setup. Future updates will stay seamless."],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Text(
                     text = if (isPreOnboarding) {
-                        t["Before we begin setup, we recommend uninstalling your previous app(s) below to avoid duplicate icons and free up storage used by old offline speech models."]
+                        t["We recommend removing the older app(s) below first to avoid duplicate icons and free up storage from old offline models:"]
                     } else {
-                        t["Uninstalling your previous app(s) below avoids duplicate icons and frees up storage used by old offline speech models."]
+                        t["Removing the older app(s) below avoids duplicate icons and frees up storage from old offline models:"]
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
