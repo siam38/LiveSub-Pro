@@ -42,7 +42,7 @@ class UiStrings(private val map: Map<String, String> = emptyMap()) {
  */
 object UiStringCatalog {
 
-    const val appName = "LiveCap"
+    const val appName = "KitsuSub"
 
     val ALL: List<String> = listOf(
         // Navigation & App chrome
@@ -301,7 +301,7 @@ object UiStringCatalog {
         "Copy diagnostics",
         "Report an Issue",
         "Open GitHub Issues (%s)",
-        "About LiveCap",
+        "About KitsuSub",
 
         // Software Updater
         "Software Update",
@@ -315,7 +315,7 @@ object UiStringCatalog {
         "Querying %s",
         "Unable to check for updates",
         "Up to date",
-        "LiveCap v%s is the latest version on this channel.",
+        "KitsuSub v%s is the latest version on this channel.",
         "%s is ready to download",
         "Check failed: %s",
         "Installed: v%s",
@@ -330,7 +330,7 @@ object UiStringCatalog {
         "Bug fixes, stability improvements, and performance enhancements.",
         "Download & Install",
         "Install Update",
-        "Allow \"Install unknown apps\" for LiveCap in Android Settings, then return here and tap Install Update.",
+        "Allow \"Install unknown apps\" for KitsuSub in Android Settings, then return here and tap Install Update.",
         "Could not launch installer",
         "Installed via Google Play Store. Sideloading a GitHub APK may disable Play Store auto-updates.",
         "Skip this version",
@@ -340,10 +340,10 @@ object UiStringCatalog {
         "Downloaded and SHA-256 verified",
         "APK downloaded and ready to install",
         "Verifying APK package integrity (SHA-256)…",
-        "LiveCap update available",
+        "KitsuSub update available",
         "%s is ready to install",
         "App updates",
-        "Notifies you when a new version of LiveCap is available on GitHub",
+        "Notifies you when a new version of KitsuSub is available on GitHub",
         "Comments (%d)",
         "Opacity: %d%%",
         "Text size: %dsp",
@@ -363,7 +363,7 @@ object UiStringCatalog {
         "Your device was flagged below the recommended threshold for on-device models (%d MB RAM). You can override this if you still want to try on-device inference.",
         "Enable Anyway",
         "Previous version detected",
-        "An older release (%s) is still installed. LiveCap v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models.",
+        "An older release (%s) is still installed. KitsuSub v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models.",
         "Uninstall old app",
         "Later",
 
@@ -371,7 +371,7 @@ object UiStringCatalog {
         "Overlay toggle greyed out? (Android 13+ Restricted Settings)",
         "Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:",
         "Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup).",
-        "Tap Open App Info below to open LiveCap's Android App Info screen.",
+        "Tap Open App Info below to open KitsuSub's Android App Info screen.",
         "Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics.",
         "Return here and tap Display over other apps again — the toggle is now unlocked.",
         "Open App Info",
@@ -393,7 +393,7 @@ object UiStringCatalog {
         "Control the Floating Subtitle Dock",
         "Tap the floating subtitle box to reveal quick A-/A+ text sizing, bilingual CC toggle, Recent cue scroll-back (tap any cue to copy), and Touch Lock (pass-through).",
         "Auto-Fade Silence & Quick Settings Tile",
-        "Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the LiveCap Quick Settings tile to start or stop captions from any app.",
+        "Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the KitsuSub Quick Settings tile to start or stop captions from any app.",
 
         // Onboarding & Localization status
         "Welcome",

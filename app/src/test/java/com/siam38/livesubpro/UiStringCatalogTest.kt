@@ -16,7 +16,7 @@ class UiStringCatalogTest {
     @Test
     fun appName_isIncludedInCatalog() {
         assertTrue(UiStringCatalog.ALL.contains(UiStringCatalog.appName))
-        assertEquals("LiveCap", UiStringCatalog.appName)
+        assertEquals("KitsuSub", UiStringCatalog.appName)
     }
 
     @Test
@@ -77,7 +77,7 @@ class UiStringCatalogTest {
             assertTrue("Pack $code missing keys: $missing", missing.isEmpty())
             assertTrue("Pack $code has unknown extra keys: $extra", extra.isEmpty())
 
-            assertEquals("App brand name should stay LiveCap in $code", UiStringCatalog.appName, pack[UiStringCatalog.appName])
+            assertEquals("App brand name should stay KitsuSub in $code", UiStringCatalog.appName, pack[UiStringCatalog.appName])
 
             for ((key, value) in pack) {
                 assertFalse("Blank translation in $code for '$key'", value.isBlank())

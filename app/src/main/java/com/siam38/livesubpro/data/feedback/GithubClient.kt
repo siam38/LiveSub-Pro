@@ -34,7 +34,7 @@ enum class IssueCategory(
 }
 
 /**
- * Builds direct GitHub URLs for LiveCap (`siam38/LiveCap`) so bug reports,
+ * Builds direct GitHub URLs for KitsuSub (`siam38/KitsuSub`) so bug reports,
  * feature requests, and repository links go straight to GitHub with zero third-party relays.
  */
 object GithubClient {
@@ -72,11 +72,11 @@ object GithubClient {
                 appendLine(userDetails.trim().ifBlank { "_Describe what happened and how to reproduce it._" })
                 appendLine()
                 appendLine("### Expected Behavior")
-                appendLine("_What did you expect LiveCap to do?_")
+                appendLine("_What did you expect KitsuSub to do?_")
             }
             IssueCategory.FEATURE -> {
                 appendLine("### Feature Request")
-                appendLine(userDetails.trim().ifBlank { "_Describe the feature you'd like to see in LiveCap._" })
+                appendLine(userDetails.trim().ifBlank { "_Describe the feature you'd like to see in KitsuSub._" })
                 appendLine()
                 appendLine("### Why It Helps")
                 appendLine("_How would this improve your daily captioning workflow?_")
@@ -89,7 +89,7 @@ object GithubClient {
 
         if (appContextLines.isNotEmpty()) {
             appendLine()
-            appendLine("### LiveCap Configuration")
+            appendLine("### KitsuSub Configuration")
             appContextLines.forEach { appendLine("- $it") }
         }
 

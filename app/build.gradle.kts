@@ -64,12 +64,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.siam38.livecap"
+        applicationId = "com.siam38.kitsusub"
         minSdk = 28
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
-        manifestPlaceholders["appLabel"] = "LiveCap"
+        manifestPlaceholders["appLabel"] = "KitsuSub"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -87,7 +87,7 @@ android {
         buildConfigField("String", "DEFAULT_STT_URL", "\"$defaultStt\"")
         // GitHub repo that the in-app update checker queries for new releases.
         buildConfigField("String", "UPDATE_REPO_OWNER", "\"siam38\"")
-        buildConfigField("String", "UPDATE_REPO_NAME", "\"LiveCap\"")
+        buildConfigField("String", "UPDATE_REPO_NAME", "\"KitsuSub\"")
     }
 
     flavorDimensions += "distribution"
@@ -123,7 +123,7 @@ android {
         debug {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appLabel"] = "LiveCap Dev"
+            manifestPlaceholders["appLabel"] = "KitsuSub Dev"
         }
         release {
             isMinifyEnabled = true

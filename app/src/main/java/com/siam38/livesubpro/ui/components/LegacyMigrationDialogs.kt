@@ -51,7 +51,7 @@ import com.siam38.livesubpro.ui.theme.AppSpacing
  * Two-step pre-onboarding (and post-onboarding fallback) legacy transition flow:
  *
  * 1. **Apology & Explanation Popup:** Sincerely apologizes for the side-by-side install caused by
- *    rebranding to LiveCap (`com.siam38.livecap`), clearly listing all detected legacy apps
+ *    rebranding to KitsuSub (`com.siam38.kitsusub`), clearly listing all detected legacy apps
  *    (`LiveSub Pro`, `LiveCaptionN`, and `.dev` variants).
  * 2. **Uninstall Action Popup:** Lets the user remove each older app via Android's official system
  *    uninstall dialog. Automatically refreshes as packages are removed on `ON_RESUME` and closes
@@ -108,7 +108,7 @@ private fun LegacyRebrandApologyDialog(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_brand_mark),
-                    contentDescription = t["LiveCap"],
+                    contentDescription = t["KitsuSub"],
                     modifier = Modifier.size(36.dp)
                 )
             }
@@ -118,7 +118,7 @@ private fun LegacyRebrandApologyDialog(
                 text = if (hasMultiple) {
                     t["We're sorry for the extra step"]
                 } else {
-                    t["LiveSub Pro is now LiveCap"]
+                    t["LiveSub Pro is now KitsuSub"]
                 },
                 style = MaterialTheme.typography.headlineSmall
             )
@@ -130,9 +130,9 @@ private fun LegacyRebrandApologyDialog(
             ) {
                 Text(
                     text = if (hasMultiple) {
-                        t["We're sorry for the inconvenience — multiple older versions are still installed alongside LiveCap. Because LiveCap uses a clean new app identity (com.siam38.livecap), Android installed it separately rather than replacing them."]
+                        t["We're sorry for the inconvenience — multiple older versions are still installed alongside KitsuSub. Because KitsuSub uses a clean new app identity (com.siam38.kitsusub), Android installed it separately rather than replacing them."]
                     } else {
-                        t["We're sorry for the extra step — LiveSub Pro is now LiveCap with a clean new app identity (com.siam38.livecap), TinyASR v11 by default, and our redesigned Cinema Studio interface."]
+                        t["We're sorry for the extra step — LiveSub Pro is now KitsuSub with a clean new app identity (com.siam38.kitsusub), TinyASR v11 by default, and our redesigned Cinema Studio interface."]
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
@@ -166,7 +166,7 @@ private fun LegacyRebrandApologyDialog(
                             )
                         }
                         Text(
-                            text = t["Because Android treats LiveCap as a fresh install, you'll need to re-grant overlay & microphone permissions and download your offline speech model once during setup. Future updates will stay seamless."],
+                            text = t["Because Android treats KitsuSub as a fresh install, you'll need to re-grant overlay & microphone permissions and download your offline speech model once during setup. Future updates will stay seamless."],
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

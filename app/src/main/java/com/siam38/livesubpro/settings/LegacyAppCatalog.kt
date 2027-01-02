@@ -1,8 +1,8 @@
 package com.siam38.livesubpro.settings
 
 /**
- * Metadata for an older predecessor package that may still be installed alongside LiveCap
- * (`com.siam38.livecap`) after the package ID migration.
+ * Metadata for an older predecessor package that may still be installed alongside KitsuSub
+ * (`com.siam38.kitsusub`) after the package ID migration.
  */
 data class LegacyAppInfo(
     val packageName: String,

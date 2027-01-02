@@ -381,7 +381,7 @@ private fun UpToDateHeroCard(
                     )
                     Text(
                         text = t.format(
-                            "LiveCap v%s is the latest version on this channel.",
+                            "KitsuSub v%s is the latest version on this channel.",
                             BuildConfig.VERSION_NAME
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -772,7 +772,7 @@ private fun UpdateReleaseCard(
                         }
                         if (installPermissionHint) {
                             Text(
-                                text = t["Allow \"Install unknown apps\" for LiveCap in Android Settings, then return here and tap Install Update."],
+                                text = t["Allow \"Install unknown apps\" for KitsuSub in Android Settings, then return here and tap Install Update."],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.cautionAmber
                             )
@@ -979,7 +979,7 @@ private fun PackageVerificationCard(info: PackageVerificationInfo) {
                 IconButton(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("LiveCap SHA-256", hash))
+                        cm?.setPrimaryClip(ClipData.newPlainText("KitsuSub SHA-256", hash))
                         Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.size(36.dp)

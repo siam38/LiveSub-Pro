@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LiveCap</string>
+    <string name="app_name">KitsuSub</string>
     <string name="notification_channel_name">Live Captioning</string>
     <string name="notification_channel_desc">Shows when live captioning is active.</string>
     <string name="notification_title">Captioning in progress</string>
@@ -70,7 +70,7 @@
     <string name="overlay_unlock">Unlock overlay</string>
 
     <!-- Quick Settings tile -->
-    <string name="qs_tile_label">LiveCap</string>
+    <string name="qs_tile_label">KitsuSub</string>
 
     <!-- Update banner -->
     <string name="update_available">Update available</string>

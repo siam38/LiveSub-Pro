@@ -78,7 +78,7 @@ import com.siam38.livesubpro.data.GlossaryEntry
 import com.siam38.livesubpro.data.feedback.DiagnosticsHelper
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
-import com.siam38.livesubpro.ui.components.AboutLiveCapSheet
+import com.siam38.livesubpro.ui.components.AboutKitsuSubSheet
 import com.siam38.livesubpro.ui.components.IssueReporterSheet
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.LocalBottomDockPadding
@@ -563,7 +563,7 @@ fun SettingsScreen(
                         )
                         StudioDivider(indentStart = true)
                         StudioRow(
-                            title = t["About LiveCap"],
+                            title = t["About KitsuSub"],
                             subtitle = t.format("v%s · Engine stack, privacy & GitHub links", BuildConfig.VERSION_NAME),
                             icon = Icons.Default.Info,
                             onClick = { showAboutSheet = true }
@@ -779,7 +779,7 @@ fun SettingsScreen(
                     FilledTonalButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("LiveCap Diagnostics", diagText))
+                            cm?.setPrimaryClip(ClipData.newPlainText("KitsuSub Diagnostics", diagText))
                             Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -806,7 +806,7 @@ fun SettingsScreen(
     }
 
     if (showAboutSheet) {
-        AboutLiveCapSheet(
+        AboutKitsuSubSheet(
             onOpenUrl = { url -> viewModel.safeOpenUrl(context, url) },
             onDismiss = { showAboutSheet = false }
         )

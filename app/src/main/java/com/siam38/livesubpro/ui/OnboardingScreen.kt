@@ -280,14 +280,14 @@ internal fun OnboardingScreenContent(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.ic_brand_mark),
-                                    contentDescription = t["LiveCap"],
+                                    contentDescription = t["KitsuSub"],
                                     modifier = Modifier.size(48.dp)
                                 )
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
-                                    text = t["LiveCap"],
+                                    text = t["KitsuSub"],
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }
@@ -467,7 +467,7 @@ internal fun OnboardingScreenContent(
                                     )
                                 }
                                 Text(
-                                    text = t["Android needs two quick permissions so LiveCap can listen to media audio and float subtitles above any app."],
+                                    text = t["Android needs two quick permissions so KitsuSub can listen to media audio and float subtitles above any app."],
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -517,7 +517,7 @@ internal fun OnboardingScreenContent(
                                     subtitle = if (uiState.overlayPermissionGranted) {
                                         t["Ready to float subtitles over videos, streams, and calls"]
                                     } else {
-                                        t["Lets LiveCap float clean captions above any app or video player"]
+                                        t["Lets KitsuSub float clean captions above any app or video player"]
                                     },
                                     icon = Icons.Default.Layers,
                                     granted = uiState.overlayPermissionGranted,

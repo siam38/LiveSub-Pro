@@ -123,7 +123,7 @@ fun TutorialScreen(
                 GuideStep(
                     number = "04",
                     title = t["Auto-Fade Silence & Quick Settings Tile"],
-                    body = t["Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the LiveCap Quick Settings tile to start or stop captions from any app."]
+                    body = t["Configure Auto-clear idle subtitles in Overlay Studio so captions fade out cleanly during quiet scenes. Add the KitsuSub Quick Settings tile to start or stop captions from any app."]
                 )
             }
 

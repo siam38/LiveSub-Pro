@@ -13,22 +13,22 @@
                 android:startY="4"
                 android:endX="100"
                 android:endY="104">
-                <item android:offset="0" android:color="#240F17" />
-                <item android:offset="0.55" android:color="#120A0E" />
-                <item android:offset="1" android:color="#3A1121" />
+                <item android:offset="0" android:color="#240D16" />
+                <item android:offset="0.52" android:color="#11080C" />
+                <item android:offset="1" android:color="#380F20" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Subtle Coral studio ambient spotlight behind the emblem -->
-    <path android:pathData="M54,48m-44,0a44,44 0,1 1,88 0a44,44 0,1 1,-88 0">
+    <!-- Warm Coral radial glow behind the KitsuSub fox emblem -->
+    <path android:pathData="M54,50m-46,0a46,46 0,1 1,92 0a46,46 0,1 1,-92 0">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="54"
-                android:centerY="46"
-                android:gradientRadius="44">
-                <item android:offset="0" android:color="#40FF6B81" />
-                <item android:offset="1" android:color="#00FF6B81" />
+                android:centerY="50"
+                android:gradientRadius="46">
+                <item android:offset="0" android:color="#52FF4D6D" />
+                <item android:offset="1" android:color="#00FF4D6D" />
             </gradient>
         </aapt:attr>
     </path>

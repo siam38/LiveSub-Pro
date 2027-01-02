@@ -173,4 +173,73 @@ class UpdateCheckerTest {
             com.siam38.livesubpro.update.UpdateDownloader.sanitizeFilename("../LiveSub-Pro-v1.0.50.apk")
         )
     }
+
+    @Test
+    fun classifyLatestRedirect_followsRepoRenameHopsAndDetectsTagOrEmptyIndex() {
+        val renamedHop = UpdateChecker.classifyLatestRedirect(
+            currentUrl = "https://github.com/siam38/LiveSub-Pro/releases/latest",
+            locationHeader = "https://github.com/siam38/KitsuSub/releases/latest"
+        )
+        assertEquals(
+            UpdateChecker.LatestRedirectStep.Follow("https://github.com/siam38/KitsuSub/releases/latest"),
+            renamedHop
+        )
+
+        val tagHop = UpdateChecker.classifyLatestRedirect(
+            currentUrl = "https://github.com/siam38/KitsuSub/releases/latest",
+            locationHeader = "https://github.com/siam38/KitsuSub/releases/tag/v2.2.0"
+        )
+        assertEquals(UpdateChecker.LatestRedirectStep.FoundTag("v2.2.0"), tagHop)
+
+        val relativeTagHop = UpdateChecker.classifyLatestRedirect(
+            currentUrl = "https://github.com/siam38/KitsuSub/releases/latest",
+            locationHeader = "/siam38/KitsuSub/releases/tag/v2.2.1"
+        )
+        assertEquals(UpdateChecker.LatestRedirectStep.FoundTag("v2.2.1"), relativeTagHop)
+
+        val emptyIndexHop = UpdateChecker.classifyLatestRedirect(
+            currentUrl = "https://github.com/siam38/KitsuSub/releases/latest",
+            locationHeader = "https://github.com/siam38/KitsuSub/releases"
+        )
+        assertEquals(UpdateChecker.LatestRedirectStep.NoStableRelease, emptyIndexHop)
+    }
+
+    @Test
+    fun updateDownloader_prefersExactHttpContentLengthOverRoundedHtmlEstimate() {
+        val exactBytes = 56_831_698L
+        val roundedHtmlEstimate = 56_832_819L // "54.2 MB" from expanded_assets HTML
+
+        assertEquals(
+            exactBytes,
+            com.siam38.livesubpro.update.UpdateDownloader.resolveProgressTotalBytes(
+                httpContentLength = exactBytes,
+                metadataSizeBytes = roundedHtmlEstimate
+            )
+        )
+        assertEquals(
+            roundedHtmlEstimate,
+            com.siam38.livesubpro.update.UpdateDownloader.resolveProgressTotalBytes(
+                httpContentLength = -1L,
+                metadataSizeBytes = roundedHtmlEstimate
+            )
+        )
+        assertFalse(
+            com.siam38.livesubpro.update.UpdateDownloader.shouldFailIncompleteDownload(
+                writtenBytes = exactBytes,
+                httpContentLength = exactBytes
+            )
+        )
+        assertFalse(
+            com.siam38.livesubpro.update.UpdateDownloader.shouldFailIncompleteDownload(
+                writtenBytes = exactBytes,
+                httpContentLength = -1L
+            )
+        )
+        assertTrue(
+            com.siam38.livesubpro.update.UpdateDownloader.shouldFailIncompleteDownload(
+                writtenBytes = exactBytes - 1024L,
+                httpContentLength = exactBytes
+            )
+        )
+    }
 }

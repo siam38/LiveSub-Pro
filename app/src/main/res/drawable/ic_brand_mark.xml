@@ -3,71 +3,109 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="96dp"
     android:height="96dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
+    android:viewportWidth="108"
+    android:viewportHeight="108">
 
-    <!-- Unified rounded-square Cinema Coral studio brand badge -->
-    <path android:pathData="M24,4 H72 Q92,4 92,24 V72 Q92,92 72,92 H24 Q4,92 4,72 V24 Q4,4 24,4 Z">
+    <!-- Unified rounded-square Coral Kitsune brand badge -->
+    <path android:pathData="M24,4 H84 Q104,4 104,24 V84 Q104,104 84,104 H24 Q4,104 4,84 V24 Q4,4 24,4 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
                 android:startX="8"
-                android:startY="6"
-                android:endX="88"
-                android:endY="90">
-                <item android:offset="0" android:color="#261018" />
-                <item android:offset="0.52" android:color="#120A0E" />
-                <item android:offset="1" android:color="#3B1222" />
+                android:startY="4"
+                android:endX="100"
+                android:endY="104">
+                <item android:offset="0" android:color="#240D16" />
+                <item android:offset="0.52" android:color="#11080C" />
+                <item android:offset="1" android:color="#380F20" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm Coral radial glow -->
+    <path android:pathData="M54,50m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="42">
+                <item android:offset="0" android:color="#52FF4D6D" />
+                <item android:offset="1" android:color="#00FF4D6D" />
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- Subtle outer Coral hairline rim -->
     <path
-        android:pathData="M24,5 H72 Q91,5 91,24 V72 Q91,91 72,91 H24 Q5,91 5,72 V24 Q5,5 24,5 Z"
+        android:pathData="M24,5 H84 Q103,5 103,24 V84 Q103,103 84,103 H24 Q5,103 5,84 V24 Q5,5 24,5 Z"
         android:fillColor="#00000000"
-        android:strokeColor="#48FF6B81"
-        android:strokeWidth="1.6" />
+        android:strokeColor="#54FF6B81"
+        android:strokeWidth="1.8" />
 
-    <!-- Cinema frame -->
-    <path
-        android:pathData="M26,24 H70 Q79,24 79,33 V63 Q79,72 70,72 H26 Q17,72 17,63 V33 Q17,24 26,24 Z"
-        android:fillColor="#16FFFFFF"
-        android:strokeWidth="2.5">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="17"
-                android:startY="24"
-                android:endX="79"
-                android:endY="72">
-                <item android:offset="0" android:color="#FF6B81" />
-                <item android:offset="1" android:color="#FF94A6" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Scaled Kitsune fox + subtitle emblem -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.22"
+        android:scaleY="1.22"
+        android:translateY="-1">
 
-    <!-- Live broadcast green dot -->
-    <path
-        android:pathData="M69.5,33.5m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0"
-        android:fillColor="#4ADE80" />
+        <path android:pathData="M54,36.2 C49.4,36.2 45.8,37.0 43.0,38.4 L36.0,27.6 C34.9,26.1 32.6,26.8 32.4,28.6 L31.0,43.8 L26.6,49.4 C25.8,50.5 26.0,52.1 27.2,52.9 L51.4,67.4 C53.0,68.3 55.0,68.3 56.6,67.4 L80.8,52.9 C82.0,52.1 82.2,50.5 81.4,49.4 L77.0,43.8 L75.6,28.6 C75.4,26.8 73.1,26.1 72.0,27.6 L65.0,38.4 C62.2,37.0 58.6,36.2 54,36.2 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="28"
+                    android:startY="28"
+                    android:endX="78"
+                    android:endY="66">
+                    <item android:offset="0" android:color="#E11D48" />
+                    <item android:offset="0.5" android:color="#FF4D6D" />
+                    <item android:offset="1" android:color="#FF758F" />
+                </gradient>
+            </aapt:attr>
+        </path>
 
-    <!-- Audio equalizer bars -->
-    <path
-        android:pathData="M36.5,36 a2.4,2.4 0,0 1,2.4 2.4 v7.2 a2.4,2.4 0,0 1,-4.8 0 v-7.2 a2.4,2.4 0,0 1,2.4 -2.4 z"
-        android:fillColor="#FF8FA3" />
-    <path
-        android:pathData="M45.5,31 a2.5,2.5 0,0 1,2.5 2.5 v12.2 a2.5,2.5 0,0 1,-5.0 0 v-12.2 a2.5,2.5 0,0 1,2.5 -2.5 z"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M54.5,35 a2.4,2.4 0,0 1,2.4 2.4 v8.2 a2.4,2.4 0,0 1,-4.8 0 v-8.2 a2.4,2.4 0,0 1,2.4 -2.4 z"
-        android:fillColor="#FF6B81" />
+        <path
+            android:pathData="M54,36.2 L43.0,38.4 L31.0,43.8 L26.6,49.4 L45.5,48.0 Z"
+            android:fillColor="#38B40F34" />
+        <path
+            android:pathData="M54,36.2 L65.0,38.4 L77.0,43.8 L81.4,49.4 L62.5,48.0 Z"
+            android:fillColor="#29FFBEC8" />
+        <path
+            android:pathData="M54,36.2 L46.2,48.8 L54,64.8 L61.8,48.8 Z"
+            android:fillColor="#30FFDCE4" />
 
-    <!-- Primary & secondary broadcast subtitle bars -->
-    <path
-        android:pathData="M27,53.5 h42 a2.5,2.5 0,0 1,2.5 2.5 v0.5 a2.5,2.5 0,0 1,-2.5 2.5 h-42 a2.5,2.5 0,0 1,-2.5 -2.5 v-0.5 a2.5,2.5 0,0 1,2.5 -2.5 z"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M34,62 h28 a2.2,2.2 0,0 1,2.2 2.2 v0.2 a2.2,2.2 0,0 1,-2.2 2.2 h-28 a2.2,2.2 0,0 1,-2.2 -2.2 v-0.2 a2.2,2.2 0,0 1,2.2 -2.2 z"
-        android:fillColor="#FFB3C1" />
+        <path
+            android:pathData="M35.3,31.8 L41.0,40.4 L34.3,42.3 Z"
+            android:fillColor="#260C16" />
+        <path
+            android:pathData="M72.7,31.8 L67.0,40.4 L73.7,42.3 Z"
+            android:fillColor="#260C16" />
+
+        <path
+            android:pathData="M27.0,51.2 C34.2,49.2 42.2,52.0 48.0,58.4 L54.0,67.8 L51.4,67.4 L27.2,52.9 Z"
+            android:fillColor="#FFF8FA" />
+        <path
+            android:pathData="M81.0,51.2 C73.8,49.2 65.8,52.0 60.0,58.4 L54.0,67.8 L56.6,67.4 L80.8,52.9 Z"
+            android:fillColor="#FFE8EE" />
+
+        <path
+            android:pathData="M38.6,48.2 Q43.2,46.0 46.8,49.8 Q42.8,51.2 38.6,48.2 Z"
+            android:fillColor="#18090F" />
+        <path
+            android:pathData="M69.4,48.2 Q64.8,46.0 61.2,49.8 Q65.2,51.2 69.4,48.2 Z"
+            android:fillColor="#18090F" />
+
+        <path
+            android:pathData="M50.8,63.2 Q54.0,62.3 57.2,63.2 Q56.6,65.7 54.0,67.6 Q51.4,65.7 50.8,63.2 Z"
+            android:fillColor="#18090F" />
+
+        <path
+            android:pathData="M36.8,72.6 h34.4 a2.3,2.3 0,0 1,2.3 2.3 v0.0 a2.3,2.3 0,0 1,-2.3 2.3 h-34.4 a2.3,2.3 0,0 1,-2.3 -2.3 v0.0 a2.3,2.3 0,0 1,2.3 -2.3 z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M43.4,79.6 h21.2 a1.9,1.9 0,0 1,1.9 1.9 v0.0 a1.9,1.9 0,0 1,-1.9 1.9 h-21.2 a1.9,1.9 0,0 1,-1.9 -1.9 v0.0 a1.9,1.9 0,0 1,1.9 -1.9 z"
+            android:fillColor="#FF9BB0" />
+    </group>
 </vector>

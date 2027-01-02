@@ -4,42 +4,57 @@
       <rect width="108" height="108" rx="24" ry="24" />
     </clipPath>
     <linearGradient id="bgGrad" x1="8" y1="4" x2="100" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#240F17" />
-      <stop offset="0.55" stop-color="#120A0E" />
-      <stop offset="1" stop-color="#3A1121" />
+      <stop offset="0" stop-color="#240D16" />
+      <stop offset="0.52" stop-color="#11080C" />
+      <stop offset="1" stop-color="#380F20" />
     </linearGradient>
-    <radialGradient id="spotGrad" cx="54" cy="46" r="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FF6B81" stop-opacity="0.25" />
-      <stop offset="1" stop-color="#FF6B81" stop-opacity="0" />
+    <radialGradient id="spotGrad" cx="54" cy="50" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF4D6D" stop-opacity="0.32" />
+      <stop offset="1" stop-color="#FF4D6D" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="frameGrad" x1="26" y1="32" x2="82" y2="76" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FF6B81" />
-      <stop offset="1" stop-color="#FF94A6" />
+    <linearGradient id="foxMain" x1="28" y1="28" x2="78" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E11D48" />
+      <stop offset="0.5" stop-color="#FF4D6D" />
+      <stop offset="1" stop-color="#FF758F" />
     </linearGradient>
   </defs>
 
   <g clip-path="url(#squircle)">
     <rect width="108" height="108" fill="url(#bgGrad)" />
-    <circle cx="54" cy="48" r="44" fill="url(#spotGrad)" />
+    <circle cx="54" cy="50" r="46" fill="url(#spotGrad)" />
 
-    <!-- Cinema frame -->
-    <path
-      d="M34,32 H74 Q82,32 82,40 V68 Q82,76 74,76 H34 Q26,76 26,68 V40 Q26,32 34,32 Z"
-      fill="#FFFFFF"
-      fill-opacity="0.09"
-      stroke="url(#frameGrad)"
-      stroke-width="2.4" />
+    <g transform="translate(54 53) scale(1.26) translate(-54 -54)">
+      <!-- Coral Kitsune head & pointed ears -->
+      <path
+        d="M54,36.2 C49.4,36.2 45.8,37.0 43.0,38.4 L36.0,27.6 C34.9,26.1 32.6,26.8 32.4,28.6 L31.0,43.8 L26.6,49.4 C25.8,50.5 26.0,52.1 27.2,52.9 L51.4,67.4 C53.0,68.3 55.0,68.3 56.6,67.4 L80.8,52.9 C82.0,52.1 82.2,50.5 81.4,49.4 L77.0,43.8 L75.6,28.6 C75.4,26.8 73.1,26.1 72.0,27.6 L65.0,38.4 C62.2,37.0 58.6,36.2 54,36.2 Z"
+        fill="url(#foxMain)" />
 
-    <!-- Live dot -->
-    <circle cx="73.5" cy="40.5" r="2.6" fill="#4ADE80" />
+      <!-- Origami facet depth & center bridge -->
+      <path d="M54,36.2 L43.0,38.4 L31.0,43.8 L26.6,49.4 L45.5,48.0 Z" fill="#B40F34" fill-opacity="0.22" />
+      <path d="M54,36.2 L65.0,38.4 L77.0,43.8 L81.4,49.4 L62.5,48.0 Z" fill="#FFBEC8" fill-opacity="0.16" />
+      <path d="M54,36.2 L46.2,48.8 L54,64.8 L61.8,48.8 Z" fill="#FFDCE4" fill-opacity="0.19" />
 
-    <!-- Equalizer bars -->
-    <rect x="41.3" y="43" width="4.4" height="11" rx="2.2" fill="#FF8FA3" />
-    <rect x="49.2" y="38.5" width="4.6" height="15.8" rx="2.3" fill="#FFFFFF" />
-    <rect x="57.3" y="42" width="4.4" height="12" rx="2.2" fill="#FF6B81" />
+      <!-- Inner ear cutouts -->
+      <path d="M35.3,31.8 L41.0,40.4 L34.3,42.3 Z" fill="#260C16" />
+      <path d="M72.7,31.8 L67.0,40.4 L73.7,42.3 Z" fill="#260C16" />
 
-    <!-- Subtitle lines -->
-    <rect x="32.7" y="59" width="42.6" height="5" rx="2.5" fill="#FFFFFF" />
-    <rect x="39" y="66.5" width="30" height="4.2" rx="2.1" fill="#FFB3C1" />
+      <!-- White Kitsune cheek-to-muzzle sweeps -->
+      <path d="M27.0,51.2 C34.2,49.2 42.2,52.0 48.0,58.4 L54.0,67.8 L51.4,67.4 L27.2,52.9 Z" fill="#FFF8FA" />
+      <path d="M81.0,51.2 C73.8,49.2 65.8,52.0 60.0,58.4 L54.0,67.8 L56.6,67.4 L80.8,52.9 Z" fill="#FFE8EE" />
+
+      <!-- Sleek Kitsune eyes -->
+      <path d="M38.6,48.2 Q43.2,46.0 46.8,49.8 Q42.8,51.2 38.6,48.2 Z" fill="#18090F" />
+      <path d="M69.4,48.2 Q64.8,46.0 61.2,49.8 Q65.2,51.2 69.4,48.2 Z" fill="#18090F" />
+
+      <!-- Soft rounded nose -->
+      <path d="M50.8,63.2 Q54.0,62.3 57.2,63.2 Q56.6,65.7 54.0,67.6 Q51.4,65.7 50.8,63.2 Z" fill="#18090F" />
+
+      <!-- Live subtitle pills -->
+      <rect x="34.5" y="72.6" width="39" height="4.6" rx="2.3" fill="#FFFFFF" />
+      <rect x="41.5" y="79.6" width="25" height="3.8" rx="1.9" fill="#FF9BB0" />
+    </g>
+
+    <!-- Subtle Coral hairline rim -->
+    <rect x="1.5" y="1.5" width="105" height="105" rx="22.5" ry="22.5" fill="none" stroke="#FF6B81" stroke-opacity="0.34" stroke-width="1.8" />
   </g>
 </svg>

@@ -12,7 +12,7 @@ class LegacyAppCatalogTest {
     fun detectsLiveSubProAndLiveCaptionNWhenBothInstalled() {
         val installedSet = setOf("com.siam38.livesubpro", "com.charles.livecaptionn")
         val detected = LegacyAppCatalog.filterInstalled(
-            selfPackageName = "com.siam38.livecap",
+            selfPackageName = "com.siam38.kitsusub",
             isPackageInstalled = { it in installedSet }
         )
 
@@ -27,7 +27,7 @@ class LegacyAppCatalogTest {
     @Test
     fun detectsSinglePreviousLiveSubProInstall() {
         val detected = LegacyAppCatalog.filterInstalled(
-            selfPackageName = "com.siam38.livecap",
+            selfPackageName = "com.siam38.kitsusub",
             isPackageInstalled = { it == "com.siam38.livesubpro" }
         )
 
@@ -39,7 +39,7 @@ class LegacyAppCatalogTest {
     @Test
     fun excludesSelfPackageAndReturnsEmptyOnCleanInstall() {
         val detectedClean = LegacyAppCatalog.filterInstalled(
-            selfPackageName = "com.siam38.livecap",
+            selfPackageName = "com.siam38.kitsusub",
             isPackageInstalled = { false }
         )
         assertTrue(detectedClean.isEmpty())

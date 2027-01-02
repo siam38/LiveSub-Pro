@@ -659,7 +659,7 @@ fun LiveScreen(
                         TextButton(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("LiveCap", latestText))
+                                cm?.setPrimaryClip(ClipData.newPlainText("KitsuSub", latestText))
                                 Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                             },
                             contentPadding = PaddingValues(horizontal = AppSpacing.xs, vertical = 0.dp)
@@ -718,7 +718,7 @@ fun LiveScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
-            title = t["LiveCap"],
+            title = t["KitsuSub"],
             leading = {
                 Image(
                     painter = painterResource(id = R.drawable.ic_brand_mark),

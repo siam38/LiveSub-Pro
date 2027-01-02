@@ -107,7 +107,7 @@ class UpdateDownloader(
         if (activeJob?.isActive == true) return
 
         cancelled.set(false)
-        val safeName = sanitizeFilename(info.apkFileName ?: "LiveCap-${info.tagName}.apk")
+        val safeName = sanitizeFilename(info.apkFileName ?: "KitsuSub-${info.tagName}.apk")
         val targetFile = File(updatesDir, safeName)
         val partFile = File(updatesDir, "$safeName.part")
 
@@ -130,7 +130,7 @@ class UpdateDownloader(
 
                 val req = Request.Builder()
                     .url(downloadUrl)
-                    .header("User-Agent", "LiveCap-Android/${BuildConfig.VERSION_NAME}")
+                    .header("User-Agent", "KitsuSub-Android/${BuildConfig.VERSION_NAME}")
                     .build()
 
                 val call = client.newCall(req)
@@ -140,7 +140,8 @@ class UpdateDownloader(
                         throw IllegalStateException("Download failed (HTTP ${response.code})")
                     }
                     val body = response.body ?: throw IllegalStateException("Empty download response")
-                    val expectedTotal = if (info.apkSizeBytes > 0L) info.apkSizeBytes else body.contentLength()
+                    val httpContentLength = body.contentLength()
+                    val expectedTotal = resolveProgressTotalBytes(httpContentLength, info.apkSizeBytes)
                     var written = 0L
                     var lastReportMs = SystemClock.elapsedRealtime()
                     var lastReportBytes = 0L
@@ -179,10 +180,10 @@ class UpdateDownloader(
                         }
                     }
 
-                    if (expectedTotal > 0L && written != expectedTotal) {
+                    if (shouldFailIncompleteDownload(written, httpContentLength)) {
                         partFile.delete()
                         throw IllegalStateException(
-                            "Incomplete download ($written of $expectedTotal bytes). Please retry."
+                            "Incomplete download ($written of $httpContentLength bytes). Please retry."
                         )
                     }
                 }
@@ -290,7 +291,7 @@ class UpdateDownloader(
     private fun fetchExpectedSha256(url: String): String? = runCatching {
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", "LiveCap-Android/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "KitsuSub-Android/${BuildConfig.VERSION_NAME}")
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
@@ -302,6 +303,20 @@ class UpdateDownloader(
     companion object {
         private const val TAG = "UpdateDownloader"
         private val SHA256_REGEX = Regex("""\b([0-9a-fA-F]{64})\b""")
+
+        internal fun resolveProgressTotalBytes(
+            httpContentLength: Long,
+            metadataSizeBytes: Long
+        ): Long = when {
+            httpContentLength > 0L -> httpContentLength
+            metadataSizeBytes > 0L -> metadataSizeBytes
+            else -> -1L
+        }
+
+        internal fun shouldFailIncompleteDownload(
+            writtenBytes: Long,
+            httpContentLength: Long
+        ): Boolean = httpContentLength > 0L && writtenBytes != httpContentLength
 
         internal fun extractSha256Hex(content: String): String? =
             SHA256_REGEX.find(content)?.groupValues?.getOrNull(1)?.lowercase()

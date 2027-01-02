@@ -215,11 +215,11 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             androidx.compose.foundation.Image(
                                                 painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_brand_mark),
-                                                contentDescription = "LiveCap",
+                                                contentDescription = "KitsuSub",
                                                 modifier = Modifier.size(84.dp)
                                             )
                                             androidx.compose.material3.Text(
-                                                text = "LiveCap",
+                                                text = "KitsuSub",
                                                 style = MaterialTheme.typography.headlineMedium,
                                                 color = MaterialTheme.colorScheme.onBackground
                                             )

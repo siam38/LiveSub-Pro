@@ -1053,7 +1053,7 @@ fun RestrictedSettingsGuideCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     RestrictedStepRow("1", t["Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup)."])
-                    RestrictedStepRow("2", t["Tap Open App Info below to open LiveCap's Android App Info screen."])
+                    RestrictedStepRow("2", t["Tap Open App Info below to open KitsuSub's Android App Info screen."])
                     RestrictedStepRow("3", t["Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics."])
                     RestrictedStepRow("4", t["Return here and tap Display over other apps again — the toggle is now unlocked."])
 

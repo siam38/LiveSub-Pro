@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LiveCap"
+rootProject.name = "KitsuSub"
 include(":app")

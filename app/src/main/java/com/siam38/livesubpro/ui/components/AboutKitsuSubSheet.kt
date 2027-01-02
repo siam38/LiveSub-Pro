@@ -62,11 +62,11 @@ import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 
 /**
- * Polished Material 3 bottom sheet for Settings -> About LiveCap.
+ * Polished Material 3 bottom sheet for Settings -> About KitsuSub.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AboutLiveCapSheet(
+fun AboutKitsuSubSheet(
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -75,7 +75,7 @@ fun AboutLiveCapSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val buildSummary = "LiveCap v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}"
+    val buildSummary = "KitsuSub v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -121,12 +121,12 @@ fun AboutLiveCapSheet(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_brand_mark),
-                            contentDescription = t["LiveCap"],
+                            contentDescription = t["KitsuSub"],
                             modifier = Modifier.size(44.dp)
                         )
                     }
                     Text(
-                        text = t["LiveCap"],
+                        text = t["KitsuSub"],
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -254,7 +254,7 @@ fun AboutLiveCapSheet(
                 OutlinedButton(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("LiveCap Version", buildSummary))
+                        cm?.setPrimaryClip(ClipData.newPlainText("KitsuSub Version", buildSummary))
                         Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(14.dp),

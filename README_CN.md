@@ -1,18 +1,18 @@
 <div align="center">
-  <img src="docs/icon.svg" alt="LiveCap 图标" width="88" height="88" />
-  <h1>LiveCap</h1>
+  <img src="docs/icon.svg" alt="KitsuSub 图标" width="88" height="88" />
+  <h1>KitsuSub</h1>
   <p><strong>适用于 Android 的实时端侧字幕与翻译悬浮窗应用。</strong></p>
 
   <p>
-    <a href="https://github.com/siam38/LiveCap/releases/latest">
-      <img src="https://img.shields.io/github/v/release/siam38/LiveCap?color=e11d48&label=release" alt="最新版本" />
+    <a href="https://github.com/siam38/KitsuSub/releases/latest">
+      <img src="https://img.shields.io/github/v/release/siam38/KitsuSub?color=e11d48&label=release" alt="最新版本" />
     </a>
-    <a href="https://github.com/siam38/LiveCap/actions/workflows/build.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/siam38/LiveCap/build.yml?label=build&color=2ea44f" alt="构建状态" />
+    <a href="https://github.com/siam38/KitsuSub/actions/workflows/build.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/siam38/KitsuSub/build.yml?label=build&color=2ea44f" alt="构建状态" />
     </a>
     <img src="https://img.shields.io/badge/Android-9.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 9.0+" />
     <a href="LICENSE">
-      <img src="https://img.shields.io/github/license/siam38/LiveCap?color=6366f1" alt="MIT 许可证" />
+      <img src="https://img.shields.io/github/license/siam38/KitsuSub?color=6366f1" alt="MIT 许可证" />
     </a>
   </p>
 
@@ -21,7 +21,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/siam38/LiveCap/releases/latest">下载 APK</a> ·
+    <a href="https://github.com/siam38/KitsuSub/releases/latest">下载 APK</a> ·
     <a href="#功能特性">功能特性</a> ·
     <a href="#界面预览">界面预览</a> ·
     <a href="#语音与翻译引擎">引擎支持</a> ·
@@ -31,18 +31,18 @@
 
 ---
 
-**LiveCap** 可实时采集系统音频或麦克风声音，在本地设备完成语音识别，并将原文或译文以清爽的悬浮字幕形式显示在任意应用上方。
+**KitsuSub** 可实时采集系统音频或麦克风声音，在本地设备完成语音识别，并将原文或译文以清爽的悬浮字幕形式显示在任意应用上方。
 
 由 **[SiAM](https://github.com/siam38)** 开发。开源、本地优先，无需账号、无订阅、无广告。
 
 ## 界面预览
 
 <p align="center">
-  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveCap 全屏视频悬浮字幕效果" width="100%" />
+  <img src="docs/screenshots/video-subtitles.jpg" alt="KitsuSub 全屏视频悬浮字幕效果" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overlay-controls.jpg" alt="LiveCap 悬浮窗快捷控制与边缘缩放" width="100%" />
+  <img src="docs/screenshots/overlay-controls.jpg" alt="KitsuSub 悬浮窗快捷控制与边缘缩放" width="100%" />
 </p>
 
 <p align="center">
@@ -79,7 +79,7 @@
 
 ## 下载与运行要求
 
-- **下载安装：** 前往 **[GitHub Releases](https://github.com/siam38/LiveCap/releases/latest)** 下载最新签名版 APK（包名：`com.siam38.livecap`）。
+- **下载安装：** 前往 **[GitHub Releases](https://github.com/siam38/KitsuSub/releases/latest)** 下载最新签名版 APK（包名：`com.siam38.kitsusub`）。
 - **系统要求：** Android 9.0+（麦克风）/ Android 10+（系统内录）。
 - **推荐配置：** 64 位 ARM（`arm64-v8a`），4 GB 及以上内存以获得流畅的离线识别体验。
 - **Android 13+ 侧载提示：** 若侧载安装后无法开启“显示在其他应用上层”权限，请前往 **应用信息 → 右上角 ⋮ → 允许受限设置**。

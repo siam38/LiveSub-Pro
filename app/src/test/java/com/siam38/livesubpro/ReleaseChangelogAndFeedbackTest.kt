@@ -23,7 +23,7 @@ class ReleaseChangelogAndFeedbackTest {
             - Fixed native teardown crash on first stop.
 
             ### Package Verification
-            - **Package ID:** `com.siam38.livecap`
+            - **Package ID:** `com.siam38.kitsusub`
             - **APK Size:** 55M
             - **SHA-256:** `da9988c89d5c5b7247f52730981ec20654b3973d0747973ed3a89cb888edd20c`
         """.trimIndent()
@@ -40,7 +40,7 @@ class ReleaseChangelogAndFeedbackTest {
         assertEquals("Fixed native teardown crash on first stop.", parsed.sections[1].bullets.first())
 
         assertNotNull(parsed.verification)
-        assertEquals("com.siam38.livecap", parsed.verification?.packageId)
+        assertEquals("com.siam38.kitsusub", parsed.verification?.packageId)
         assertEquals("55M", parsed.verification?.apkSize)
         assertEquals("da9988c89d5c5b7247f52730981ec20654b3973d0747973ed3a89cb888edd20c", parsed.verification?.sha256)
     }
@@ -63,14 +63,14 @@ class ReleaseChangelogAndFeedbackTest {
             category = IssueCategory.BUG,
             userDetails = "Rotated phone during fullscreen video.",
             appContextLines = listOf("Speech Engine: TinyASR (zh)", "Audio Source: System Audio"),
-            diagnosticsMarkdown = "## Diagnostics\n- App: LiveCap"
+            diagnosticsMarkdown = "## Diagnostics\n- App: KitsuSub"
         )
         assertTrue(body.contains("### Summary"))
         assertTrue(body.contains("Speech Engine: TinyASR (zh)"))
         assertTrue(body.contains("## Diagnostics"))
 
         val url = GithubClient.buildNewIssueUrl(title = title, body = body, labels = IssueCategory.BUG.githubLabel)
-        assertTrue(url.startsWith("https://github.com/siam38/LiveCap/issues/new?"))
+        assertTrue(url.startsWith("https://github.com/siam38/KitsuSub/issues/new?"))
         assertTrue(url.contains("labels=bug"))
         assertTrue(url.contains("title=%5BBug%5D%20Overlay%20freezes%20on%20rotate"))
         assertTrue(url.contains("body="))

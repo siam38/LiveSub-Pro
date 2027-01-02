@@ -1,4 +1,4 @@
-name: Build LiveCap APK
+name: Build KitsuSub APK
 
 on:
   workflow_dispatch:
@@ -114,7 +114,7 @@ jobs:
               -keypass "$EPHEMERAL_PASS" \
               -alias prerelease \
               -keyalg RSA -keysize 2048 -validity 365 \
-              -dname "CN=LiveCap Pre-Release, O=siam38, C=US" >/dev/null 2>&1
+              -dname "CN=KitsuSub Pre-Release, O=siam38, C=US" >/dev/null 2>&1
             echo "::add-mask::$EPHEMERAL_PASS"
             echo "keystore_path=$RUNNER_TEMP/prerelease.keystore" >> "$GITHUB_OUTPUT"
             echo "keystore_password=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
@@ -138,7 +138,7 @@ jobs:
           CUSTOM_NOTES: ${{ inputs.release_notes }}
         run: |
           TAG="${{ steps.version.outputs.tag_name }}"
-          APK_FILE="LiveCap-${TAG}-release.apk"
+          APK_FILE="KitsuSub-${TAG}-release.apk"
           SHA_FILE="${APK_FILE}.sha256"
           cp app/build/outputs/apk/github/release/app-github-release.apk "$APK_FILE"
           sha256sum "$APK_FILE" > "$SHA_FILE"
@@ -158,7 +158,7 @@ jobs:
             fi
             echo ""
             echo "### Package Verification"
-            echo "- **Package ID:** \`com.siam38.livecap\`"
+            echo "- **Package ID:** \`com.siam38.kitsusub\`"
             echo "- **APK Size:** $(du -h "$APK_FILE" | cut -f1)"
             echo "- **SHA-256:** \`$(awk '{print $1}' "$SHA_FILE")\`"
             if [ "${{ steps.signing.outputs.signing_mode }}" = "ephemeral_prerelease" ]; then
@@ -170,7 +170,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LiveCap-${{ steps.version.outputs.tag_name }}
+          name: KitsuSub-${{ steps.version.outputs.tag_name }}
           path: |
             ${{ env.apk_file }}
             ${{ env.sha_file }}
@@ -180,7 +180,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag_name }}
-          name: LiveCap ${{ steps.version.outputs.tag_name }}
+          name: KitsuSub ${{ steps.version.outputs.tag_name }}
           prerelease: ${{ !inputs.release }}
           body_path: ${{ runner.temp }}/release_notes.md
           files: |

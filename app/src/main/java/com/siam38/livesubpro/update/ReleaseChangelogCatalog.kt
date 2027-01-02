@@ -42,7 +42,7 @@ object ReleaseChangelogCatalog {
     val BUILT_IN_RELEASES: List<BuiltInReleaseEntry> = listOf(
         BuiltInReleaseEntry(
             tag = "v2.2.0",
-            title = "LiveCap v2.2.0",
+            title = "KitsuSub v2.2.0",
             subtitle = "TinyASR v11 default, Coral Cinema Studio & rebrand",
             markdown = """
                 #### On-Device TinyASR v11 Engine (Default)
@@ -50,7 +50,7 @@ object ReleaseChangelogCatalog {
                 - **Seamless Engine Coexistence:** Switch anytime between **TinyASR**, **Sherpa-ONNX**, **Android Built-in**, and **Remote Whisper** from the new **Models** tab.
 
                 #### Cinema Studio UI & Coral Default Theme
-                - **Rebranded to LiveCap:** Clean new app identity (`com.siam38.livecap`) with a guided pre-onboarding transition for legacy installs.
+                - **Rebranded to KitsuSub:** Clean new app identity (`com.siam38.kitsusub`) with a guided pre-onboarding transition for legacy installs.
                 - **Cinema Broadcast Stage:** Live 15-bar reactive audio equalizer, morphing Start/Stop pill, untruncated language routes, and Coral default palette.
                 - **Reorganized Workspace:** Focused **Live · Models · Overlay · Settings** tabs with a gliding Coral floating dock.
 

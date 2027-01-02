@@ -1,18 +1,18 @@
 <div align="center">
-  <img src="docs/icon.svg" alt="LiveCap icon" width="88" height="88" />
-  <h1>LiveCap</h1>
+  <img src="docs/icon.svg" alt="KitsuSub icon" width="88" height="88" />
+  <h1>KitsuSub</h1>
   <p><strong>Real-time on-device live captions and subtitle translation for Android.</strong></p>
 
   <p>
-    <a href="https://github.com/siam38/LiveCap/releases/latest">
-      <img src="https://img.shields.io/github/v/release/siam38/LiveCap?color=e11d48&label=release" alt="Latest release" />
+    <a href="https://github.com/siam38/KitsuSub/releases/latest">
+      <img src="https://img.shields.io/github/v/release/siam38/KitsuSub?color=e11d48&label=release" alt="Latest release" />
     </a>
-    <a href="https://github.com/siam38/LiveCap/actions/workflows/build.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/siam38/LiveCap/build.yml?label=build&color=2ea44f" alt="Build status" />
+    <a href="https://github.com/siam38/KitsuSub/actions/workflows/build.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/siam38/KitsuSub/build.yml?label=build&color=2ea44f" alt="Build status" />
     </a>
     <img src="https://img.shields.io/badge/Android-9.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 9.0+" />
     <a href="LICENSE">
-      <img src="https://img.shields.io/github/license/siam38/LiveCap?color=6366f1" alt="MIT License" />
+      <img src="https://img.shields.io/github/license/siam38/KitsuSub?color=6366f1" alt="MIT License" />
     </a>
   </p>
 
@@ -21,7 +21,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/siam38/LiveCap/releases/latest">Download APK</a> ·
+    <a href="https://github.com/siam38/KitsuSub/releases/latest">Download APK</a> ·
     <a href="#features">Features</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#engines">Engines</a> ·
@@ -31,18 +31,18 @@
 
 ---
 
-**LiveCap** captures system audio or microphone input, transcribes speech locally on your device, and displays clean live subtitles—original or translated—in a floating overlay over any app.
+**KitsuSub** captures system audio or microphone input, transcribes speech locally on your device, and displays clean live subtitles—original or translated—in a floating overlay over any app.
 
 Made by **[SiAM](https://github.com/siam38)**. Open source, local-first, with no accounts, subscriptions, or ads.
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveCap floating subtitles over fullscreen video" width="100%" />
+  <img src="docs/screenshots/video-subtitles.jpg" alt="KitsuSub floating subtitles over fullscreen video" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overlay-controls.jpg" alt="LiveCap floating overlay controls and resize handles" width="100%" />
+  <img src="docs/screenshots/overlay-controls.jpg" alt="KitsuSub floating overlay controls and resize handles" width="100%" />
 </p>
 
 <p align="center">
@@ -79,7 +79,7 @@ Speech packs are downloaded on demand inside the app and stored locally for offl
 
 ## Download & Requirements
 
-- **Download:** Grab the latest signed APK (`com.siam38.livecap`) from **[GitHub Releases](https://github.com/siam38/LiveCap/releases/latest)**.
+- **Download:** Grab the latest signed APK (`com.siam38.kitsusub`) from **[GitHub Releases](https://github.com/siam38/KitsuSub/releases/latest)**.
 - **Minimum OS:** Android 9.0 (Microphone) / Android 10 (System Audio).
 - **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM for smooth offline recognition.
 - **Android 13+ Sideloading:** If *Display over other apps* is greyed out after installing the APK, open **App Info → ⋮ → Allow restricted settings**.

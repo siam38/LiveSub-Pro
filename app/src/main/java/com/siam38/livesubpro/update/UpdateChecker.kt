@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -265,7 +266,7 @@ class UpdateChecker {
 
             // Deterministic asset fallback if GitHub changes expanded_assets markup
             if (assets.apkUrl == null) {
-                val expectedName = "LiveCap-$tag-release.apk"
+                val expectedName = "KitsuSub-$tag-release.apk"
                 val candidateUrl = "$baseRepoUrl/releases/download/$tag/$expectedName"
                 val headSize = probeContentLength(candidateUrl)
                 if (headSize != null) {
@@ -280,7 +281,7 @@ class UpdateChecker {
                 }
             }
 
-            val releaseName = matchedAtom?.title?.ifBlank { "LiveCap $tag" } ?: "LiveCap $tag"
+            val releaseName = matchedAtom?.title?.ifBlank { "KitsuSub $tag" } ?: "KitsuSub $tag"
             val notes = matchedAtom?.markdownNotes.orEmpty()
             val publishedAt = matchedAtom?.updatedAt.orEmpty()
             val pageUrl = matchedAtom?.pageUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
@@ -315,32 +316,50 @@ class UpdateChecker {
     }
 
     private fun resolveLatestStableTag(baseRepoUrl: String): LatestTagLookup {
-        val req = Request.Builder()
-            .url("$baseRepoUrl/releases/latest")
-            .head()
-            .header("User-Agent", USER_AGENT)
-            .build()
+        var currentUrl = "$baseRepoUrl/releases/latest"
         return try {
-            noRedirectClient.newCall(req).execute().use { resp ->
-                if (resp.code in 300..399) {
-                    val loc = resp.header("Location").orEmpty()
-                    val tag = extractTagFromReleaseUrl(loc)
-                    if (tag != null) {
-                        LatestTagLookup.Found(tag)
-                    } else if (loc.contains("/releases", ignoreCase = true)) {
-                        LatestTagLookup.NonePublished
+            for (hop in 0 until MAX_LATEST_REDIRECT_HOPS) {
+                val req = Request.Builder()
+                    .url(currentUrl)
+                    .head()
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                val nextUrl: String? = noRedirectClient.newCall(req).execute().use { resp ->
+                    if (resp.code in 300..399) {
+                        val loc = resp.header("Location").orEmpty()
+                        when (val step = classifyLatestRedirect(currentUrl, loc)) {
+                            is LatestRedirectStep.FoundTag -> return LatestTagLookup.Found(step.tag)
+                            LatestRedirectStep.NoStableRelease -> return LatestTagLookup.NonePublished
+                            is LatestRedirectStep.Follow -> step.nextUrl
+                            LatestRedirectStep.Unexpected -> {
+                                return LatestTagLookup.Failed(
+                                    "Unexpected redirect from GitHub Releases",
+                                    resp.code
+                                )
+                            }
+                        }
+                    } else if (resp.code == 404) {
+                        return LatestTagLookup.NonePublished
+                    } else if (resp.isSuccessful) {
+                        val tag = extractTagFromReleaseUrl(resp.request.url.toString())
+                        return if (tag != null) {
+                            LatestTagLookup.Found(tag)
+                        } else {
+                            LatestTagLookup.NonePublished
+                        }
                     } else {
-                        LatestTagLookup.Failed("Unexpected redirect from GitHub Releases", resp.code)
+                        return LatestTagLookup.Failed(
+                            "GitHub Releases returned HTTP ${resp.code}",
+                            resp.code
+                        )
                     }
-                } else if (resp.code == 404) {
-                    LatestTagLookup.NonePublished
-                } else if (resp.isSuccessful) {
-                    val tag = extractTagFromReleaseUrl(resp.request.url.toString())
-                    if (tag != null) LatestTagLookup.Found(tag) else LatestTagLookup.NonePublished
-                } else {
-                    LatestTagLookup.Failed("GitHub Releases returned HTTP ${resp.code}", resp.code)
                 }
+                if (nextUrl == null || nextUrl == currentUrl) {
+                    return LatestTagLookup.Failed("Redirect loop from GitHub Releases")
+                }
+                currentUrl = nextUrl
             }
+            LatestTagLookup.Failed("Too many redirects from GitHub Releases")
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
@@ -426,9 +445,17 @@ class UpdateChecker {
         val sha256Url: String? = null
     )
 
+    internal sealed class LatestRedirectStep {
+        data class FoundTag(val tag: String) : LatestRedirectStep()
+        data object NoStableRelease : LatestRedirectStep()
+        data class Follow(val nextUrl: String) : LatestRedirectStep()
+        data object Unexpected : LatestRedirectStep()
+    }
+
     companion object {
         private const val TAG = "UpdateChecker"
-        private const val USER_AGENT = "LiveCap-Android/${BuildConfig.VERSION_NAME}"
+        private const val MAX_LATEST_REDIRECT_HOPS = 5
+        private const val USER_AGENT = "KitsuSub-Android/${BuildConfig.VERSION_NAME}"
         const val RELEASES_PAGE_URL =
             "https://github.com/${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}/releases"
 
@@ -488,6 +515,27 @@ class UpdateChecker {
             return runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
         }
 
+        internal fun isReleasesIndexUrl(url: String): Boolean {
+            val cleaned = url.substringBefore('?').substringBefore('#').trimEnd('/')
+            return cleaned.endsWith("/releases", ignoreCase = true)
+        }
+
+        internal fun classifyLatestRedirect(
+            currentUrl: String,
+            locationHeader: String
+        ): LatestRedirectStep {
+            val rawLocation = locationHeader.trim()
+            if (rawLocation.isBlank()) return LatestRedirectStep.Unexpected
+            val resolved = currentUrl.toHttpUrlOrNull()?.resolve(rawLocation)?.toString() ?: rawLocation
+            extractTagFromReleaseUrl(resolved)?.let { return LatestRedirectStep.FoundTag(it) }
+            if (isReleasesIndexUrl(resolved)) return LatestRedirectStep.NoStableRelease
+            return if (resolved.startsWith("https://", ignoreCase = true)) {
+                LatestRedirectStep.Follow(resolved)
+            } else {
+                LatestRedirectStep.Unexpected
+            }
+        }
+
         internal fun parseAtomFeedEntries(xml: String): List<AtomReleaseEntry> {
             val results = mutableListOf<AtomReleaseEntry>()
             for (match in ATOM_ENTRY_REGEX.findAll(xml)) {
@@ -499,7 +547,7 @@ class UpdateChecker {
                 val tag = tagFromLink ?: tagFromId?.takeIf { it.isNotBlank() } ?: continue
 
                 val rawTitle = ATOM_TITLE_REGEX.find(entryBlock)?.groupValues?.get(1).orEmpty()
-                val title = decodeXmlEntities(rawTitle).trim().ifBlank { "LiveCap $tag" }
+                val title = decodeXmlEntities(rawTitle).trim().ifBlank { "KitsuSub $tag" }
                 val updated = ATOM_UPDATED_REGEX.find(entryBlock)?.groupValues?.get(1)?.trim().orEmpty()
                 val rawContent = ATOM_CONTENT_REGEX.find(entryBlock)?.groupValues?.get(1).orEmpty()
                 val notes = htmlChangelogToMarkdown(decodeXmlEntities(rawContent))
@@ -653,7 +701,7 @@ class UpdateChecker {
         private fun parseReleaseJson(obj: JSONObject): UpdateInfo? {
             val tag = obj.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
             val buildNumber = parseBuildNumber(tag) ?: return null
-            val name = obj.optString("name").ifBlank { "LiveCap $tag" }
+            val name = obj.optString("name").ifBlank { "KitsuSub $tag" }
             val notes = obj.optString("body").trim()
                 .takeUnless { it.equals("null", ignoreCase = true) } ?: ""
             val publishedAt = obj.optString("published_at").trim()
