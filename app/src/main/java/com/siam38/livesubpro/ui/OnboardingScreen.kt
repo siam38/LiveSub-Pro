@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,11 +37,13 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -160,6 +163,7 @@ internal fun OnboardingScreenContent(
     val haptic = LocalHapticFeedback.current
 
     var step by rememberSaveable { mutableIntStateOf(0) }
+    var overlayPermissionAttempted by rememberSaveable { mutableStateOf(false) }
     var showUiLangPicker by remember { mutableStateOf(false) }
     var showSourcePicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
@@ -440,48 +444,153 @@ internal fun OnboardingScreenContent(
                         }
 
                         2 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
+                            val grantedCount = (if (uiState.overlayPermissionGranted) 1 else 0) +
+                                (if (uiState.micPermissionGranted) 1 else 0)
+                            val allGranted = grantedCount == 2
+
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = t["Permissions"],
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.semantics { heading() }
+                                    )
+                                    TonalPill(
+                                        text = if (allGranted) t["All set"] else t.format("%d of 2 granted", grantedCount),
+                                        containerColor = if (allGranted) palette.readyGreenContainer else MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = if (allGranted) palette.readyGreen else MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
                                 Text(
-                                    text = t["Permissions"],
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.semantics { heading() }
-                                )
-                                Text(
-                                    text = t["Android requires two permissions to capture audio and float broadcast subtitles over other apps."],
+                                    text = t["Android needs two quick permissions so LiveCap can listen to media audio and float subtitles above any app."],
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
+                            // Calm, trustworthy on-device privacy assurance strip
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(palette.readyGreenContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = palette.readyGreen,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = t["100% private & on-device — audio is processed locally and never recorded or uploaded."],
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
                             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)) {
                                 OnboardingPermissionRow(
+                                    stepLabel = t["Step 1"],
                                     title = t["Display over other apps"],
-                                    subtitle = if (uiState.overlayPermissionGranted) t["Granted"] else t["Allows floating captions above video players"],
+                                    subtitle = if (uiState.overlayPermissionGranted) {
+                                        t["Ready to float subtitles over videos, streams, and calls"]
+                                    } else {
+                                        t["Lets LiveCap float clean captions above any app or video player"]
+                                    },
                                     icon = Icons.Default.Layers,
                                     granted = uiState.overlayPermissionGranted,
                                     grantLabel = t["Grant"],
                                     grantedLabel = t["Granted"],
                                     position = SegmentedCardPosition.TOP,
-                                    onClick = if (uiState.overlayPermissionGranted) null else onOpenOverlaySettings
+                                    onClick = if (uiState.overlayPermissionGranted) null else {
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            overlayPermissionAttempted = true
+                                            onOpenOverlaySettings()
+                                        }
+                                    }
                                 )
                                 OnboardingPermissionRow(
+                                    stepLabel = t["Step 2"],
                                     title = t["Microphone"],
-                                    subtitle = if (uiState.micPermissionGranted) t["Granted"] else t["Required by Android for both System Audio and Mic capture"],
+                                    subtitle = if (uiState.micPermissionGranted) {
+                                        t["Ready for System Audio and Microphone captioning"]
+                                    } else {
+                                        t["Required by Android to capture both System Audio and Microphone speech"]
+                                    },
                                     icon = Icons.Default.Mic,
                                     granted = uiState.micPermissionGranted,
                                     grantLabel = t["Grant"],
                                     grantedLabel = t["Granted"],
                                     position = SegmentedCardPosition.BOTTOM,
-                                    onClick = if (uiState.micPermissionGranted) null else onRequestAudioPermission
+                                    onClick = if (uiState.micPermissionGranted) null else {
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onRequestAudioPermission()
+                                        }
+                                    }
                                 )
                             }
 
                             if (!uiState.overlayPermissionGranted) {
                                 RestrictedSettingsGuideCard(
-                                    onOpenOverlaySettings = onOpenOverlaySettings,
-                                    onOpenAppInfo = onOpenAppInfo
+                                    onOpenOverlaySettings = {
+                                        overlayPermissionAttempted = true
+                                        onOpenOverlaySettings()
+                                    },
+                                    onOpenAppInfo = onOpenAppInfo,
+                                    collapsible = true,
+                                    initiallyExpanded = overlayPermissionAttempted
                                 )
+                            } else if (allGranted) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = palette.readyGreenContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = palette.readyGreen,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = t["Permissions granted — tap Continue to get your offline speech pack."],
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -689,6 +798,7 @@ internal fun OnboardingScreenContent(
 
 @Composable
 private fun OnboardingPermissionRow(
+    stepLabel: String,
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -707,29 +817,37 @@ private fun OnboardingPermissionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 64.dp)
-                .padding(AppSpacing.md),
+                .defaultMinSize(minHeight = 76.dp)
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (granted) palette.readyGreenContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.primaryContainer
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = if (granted) Icons.Default.CheckCircle else icon,
                     contentDescription = null,
-                    tint = if (granted) palette.readyGreen else MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (granted) palette.readyGreen else MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(Modifier.width(AppSpacing.sm))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stepLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (granted) palette.readyGreen else MaterialTheme.colorScheme.primary
+                )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -741,11 +859,11 @@ private fun OnboardingPermissionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(Modifier.width(AppSpacing.xs))
+            Spacer(Modifier.width(AppSpacing.sm))
             TonalPill(
                 text = if (granted) grantedLabel else grantLabel,
-                containerColor = if (granted) palette.readyGreenContainer else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (granted) palette.readyGreen else MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = if (granted) palette.readyGreenContainer else MaterialTheme.colorScheme.primary,
+                contentColor = if (granted) palette.readyGreen else MaterialTheme.colorScheme.onPrimary
             )
         }
     }

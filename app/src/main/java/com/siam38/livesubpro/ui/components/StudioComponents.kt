@@ -1,6 +1,7 @@
 package com.siam38.livesubpro.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
@@ -957,87 +961,155 @@ fun formatSpeed(bytesPerSec: Long): String {
 /**
  * Step-by-step walkthrough for unlocking Android 13+ "Restricted Settings" when
  * sideloading the APK from GitHub Releases so "Display over other apps" can be enabled.
+ *
+ * When [collapsible] is true (used during Onboarding), it starts compact so the screen stays
+ * uncluttered and can expand smoothly on tap (or automatically via [expandedOverride]).
  */
 @Composable
 fun RestrictedSettingsGuideCard(
     onOpenOverlaySettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val t = LocalUiStrings.current
     val palette = LocalStudioPalette.current
+    var expanded by remember(collapsible, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val isExpanded = if (collapsible) expanded else true
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = palette.cautionAmberContainer
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = AppMotion.spatialSpring()),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, palette.cautionAmber.copy(alpha = 0.42f))
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = t["Overlay toggle greyed out? (Android 13+ Restricted Settings)"],
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = t["Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:"],
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            RestrictedStepRow("01", t["Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup)."])
-            RestrictedStepRow("02", t["Tap Open App Info below to open LiveCap's Android App Info screen."])
-            RestrictedStepRow("03", t["Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics."])
-            RestrictedStepRow("04", t["Return here and tap Display over other apps again — the toggle is now unlocked."])
-
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (collapsible) {
+                            Modifier.clickable(role = Role.Button) { expanded = !expanded }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenAppInfo)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(palette.cautionAmberContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = t["Open App Info"],
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = palette.cautionAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = t["Overlay toggle greyed out?"],
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = t["Android 13+ sideload unlock guide (4 quick steps)"],
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (collapsible) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isExpanded) t["Collapse"] else t["Expand"],
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (isExpanded) {
+                StudioDivider()
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenOverlaySettings)
+                        .fillMaxWidth()
+                        .padding(AppSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
-                        contentAlignment = Alignment.Center
+                    Text(
+                        text = t["Android blocks overlay permission on sideloaded GitHub APKs until you unlock Restricted Settings once:"],
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    RestrictedStepRow("1", t["Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup)."])
+                    RestrictedStepRow("2", t["Tap Open App Info below to open LiveCap's Android App Info screen."])
+                    RestrictedStepRow("3", t["Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics."])
+                    RestrictedStepRow("4", t["Return here and tap Display over other apps again — the toggle is now unlocked."])
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                     ) {
-                        Text(
-                            text = t["Overlay Settings"],
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button, onClick = onOpenAppInfo)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = t["Open App Info"],
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button, onClick = onOpenOverlaySettings)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = t["Overlay Settings"],
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1047,19 +1119,29 @@ fun RestrictedSettingsGuideCard(
 
 @Composable
 private fun RestrictedStepRow(num: String, text: String) {
+    val palette = LocalStudioPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
         verticalAlignment = Alignment.Top
     ) {
-        Text(
-            text = num,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = LocalStudioPalette.current.cautionAmber
-        )
+        Box(
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(palette.cautionAmberContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = num,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = palette.cautionAmber
+            )
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,

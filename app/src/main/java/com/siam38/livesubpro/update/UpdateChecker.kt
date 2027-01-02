@@ -22,6 +22,7 @@ import kotlin.math.roundToLong
 data class UpdateCheckState(
     val isChecking: Boolean = false,
     val available: UpdateInfo? = null,
+    val latestRelease: UpdateInfo? = null,
     val latestKnownTag: String? = null,
     val lastCheckedAtMs: Long = 0L,
     val upToDate: Boolean = false,
@@ -112,6 +113,7 @@ class UpdateChecker {
                     mutableCheckState.value = UpdateCheckState(
                         isChecking = false,
                         available = null,
+                        latestRelease = null,
                         lastCheckedAtMs = now,
                         upToDate = true
                     )
@@ -127,6 +129,7 @@ class UpdateChecker {
                     mutableCheckState.value = UpdateCheckState(
                         isChecking = false,
                         available = parsed,
+                        latestRelease = parsed,
                         latestKnownTag = parsed.tagName,
                         lastCheckedAtMs = now,
                         upToDate = false
@@ -137,6 +140,7 @@ class UpdateChecker {
                     mutableCheckState.value = UpdateCheckState(
                         isChecking = false,
                         available = null,
+                        latestRelease = parsed,
                         latestKnownTag = parsed.tagName,
                         lastCheckedAtMs = now,
                         upToDate = true

@@ -76,9 +76,10 @@ import com.siam38.livesubpro.BuildConfig
 import com.siam38.livesubpro.data.CaptionProfile
 import com.siam38.livesubpro.data.GlossaryEntry
 import com.siam38.livesubpro.data.feedback.DiagnosticsHelper
-import com.siam38.livesubpro.data.feedback.GithubClient
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
+import com.siam38.livesubpro.ui.components.AboutLiveCapSheet
+import com.siam38.livesubpro.ui.components.IssueReporterSheet
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.LocalBottomDockPadding
 import com.siam38.livesubpro.ui.components.SectionLabel
@@ -122,6 +123,8 @@ fun SettingsScreen(
     var showUiLangPicker by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showIssueReporter by remember { mutableStateOf(false) }
+    var showAboutSheet by remember { mutableStateOf(false) }
     var showAddPreset by remember { mutableStateOf(false) }
     var showAddGlossary by remember { mutableStateOf(false) }
 
@@ -554,18 +557,16 @@ fun SettingsScreen(
                         StudioDivider(indentStart = true)
                         StudioRow(
                             title = t["Report an Issue"],
-                            subtitle = t.format(
-                                "Open GitHub Issues (%s)",
-                                "${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}"
-                            ),
+                            subtitle = t["Send a bug report, feature idea, or model issue to GitHub"],
                             icon = Icons.Default.BugReport,
-                            onClick = { viewModel.safeOpenUrl(context, GithubClient.issuesNewBaseUrl) }
+                            onClick = { showIssueReporter = true }
                         )
                         StudioDivider(indentStart = true)
                         StudioRow(
                             title = t["About LiveCap"],
-                            subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}",
-                            icon = Icons.Default.Info
+                            subtitle = t.format("v%s · Engine stack, privacy & GitHub links", BuildConfig.VERSION_NAME),
+                            icon = Icons.Default.Info,
+                            onClick = { showAboutSheet = true }
                         )
                     }
                 }
@@ -793,6 +794,21 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showDiagnosticsDialog = false }) { Text(t["Close"]) }
             }
+        )
+    }
+
+    if (showIssueReporter) {
+        IssueReporterSheet(
+            uiState = uiState,
+            onOpenUrl = { url -> viewModel.safeOpenUrl(context, url) },
+            onDismiss = { showIssueReporter = false }
+        )
+    }
+
+    if (showAboutSheet) {
+        AboutLiveCapSheet(
+            onOpenUrl = { url -> viewModel.safeOpenUrl(context, url) },
+            onDismiss = { showAboutSheet = false }
         )
     }
 }
