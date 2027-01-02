@@ -85,11 +85,17 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             } else {
                 p.remove(SIMULATED_TIER)
             }
+            p[SETTINGS_SCHEMA_VERSION] = next.settingsSchemaVersion
+            p[TINYASR_UPGRADE_NOTICE_ACTIVE] = next.tinyAsrUpgradeNoticeActive
         }
     }
 
     private fun Preferences.toCaptionSettings(): CaptionSettings {
         val defaults = CaptionSettings()
+        // Fresh installs have an empty DataStore (already on latest schema).
+        // Existing <= v2.1.x installs have stored keys without SETTINGS_SCHEMA_VERSION -> schema v1.
+        val resolvedSchemaVersion = this[SETTINGS_SCHEMA_VERSION]
+            ?: if (this.asMap().isEmpty()) CaptionSettings.CURRENT_SETTINGS_SCHEMA_VERSION else 1
         return CaptionSettings(
             sourceLanguageCode = this[SOURCE] ?: defaults.sourceLanguageCode,
             targetLanguageCode = this[TARGET] ?: defaults.targetLanguageCode,
@@ -139,7 +145,9 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             borderlineWarningDismissed = this[BORDERLINE_WARNING_DISMISSED] ?: defaults.borderlineWarningDismissed,
             compatibilityGateDone = this[COMPAT_GATE_DONE] ?: defaults.compatibilityGateDone,
             compatibilityOverride = this[COMPAT_OVERRIDE] ?: defaults.compatibilityOverride,
-            simulatedCompatibilityTier = this[SIMULATED_TIER]
+            simulatedCompatibilityTier = this[SIMULATED_TIER],
+            settingsSchemaVersion = resolvedSchemaVersion,
+            tinyAsrUpgradeNoticeActive = this[TINYASR_UPGRADE_NOTICE_ACTIVE] ?: defaults.tinyAsrUpgradeNoticeActive
         )
     }
 
@@ -193,5 +201,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
         val COMPAT_GATE_DONE = booleanPreferencesKey("compat_gate_done")
         val COMPAT_OVERRIDE = booleanPreferencesKey("compat_override")
         val SIMULATED_TIER = stringPreferencesKey("simulated_tier")
+        val SETTINGS_SCHEMA_VERSION = intPreferencesKey("settings_schema_version")
+        val TINYASR_UPGRADE_NOTICE_ACTIVE = booleanPreferencesKey("tinyasr_upgrade_notice_active")
     }
 }

@@ -24,6 +24,7 @@ import com.siam38.livesubpro.overlay.OverlayThemeCatalog
 import com.siam38.livesubpro.service.CaptionForegroundService
 import com.siam38.livesubpro.settings.AudioSource
 import com.siam38.livesubpro.settings.CaptionSettings
+import com.siam38.livesubpro.settings.SettingsUpgradeMigration
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.settings.TranslationBackend
 import com.siam38.livesubpro.speech.RecognitionStatus
@@ -59,6 +60,7 @@ class MainViewModel(
 
     private var lastInspectedSimTier: String? = "__uninitialized__"
     private var cachedDeviceSpecs: DeviceSpecs? = null
+    private var upgradeMigrationChecked: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -74,6 +76,36 @@ class MainViewModel(
                     }.also {
                         cachedDeviceSpecs = it
                         lastInspectedSimTier = settings.simulatedCompatibilityTier
+                    }
+                }
+
+                // One-time migration for any pre-v2.2.0 version: switch on-device installs to TinyASR
+                // and kick off an automatic download of the matching language pack (with "Use Sherpa anyway" rollback).
+                if (!upgradeMigrationChecked) {
+                    upgradeMigrationChecked = true
+                    val hasTinyPack = withContext(Dispatchers.IO) {
+                        container.tinyAsrModelStore.installedPackFor(settings.sourceLanguageCode) != null
+                    }
+                    val plan = SettingsUpgradeMigration.planMigration(
+                        settings = settings,
+                        compatibilityTier = specs.tier,
+                        tinyAsrPackAlreadyInstalled = hasTinyPack
+                    )
+                    if (plan.shouldPersist) {
+                        viewModelScope.launch {
+                            container.settingsRepository.update { curr ->
+                                SettingsUpgradeMigration.planMigration(
+                                    settings = curr,
+                                    compatibilityTier = specs.tier,
+                                    tinyAsrPackAlreadyInstalled = hasTinyPack
+                                ).updatedSettings
+                            }
+                            plan.autoDownloadTinyAsrPack?.let { pack ->
+                                if (!container.tinyAsrModelStore.isInstalled(pack)) {
+                                    container.tinyAsrModelStore.download(pack)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -545,11 +577,9 @@ class MainViewModel(
         viewModelScope.launch {
             container.settingsRepository.update { current ->
                 val adjustedBackend = if (source == AudioSource.SYSTEM && current.sttBackend == SttBackend.ANDROID_BUILT_IN) {
-                    if (container.tinyAsrModelStore.installedPackFor(current.sourceLanguageCode) != null) {
-                        SttBackend.LOCAL_TINYASR
-                    } else {
-                        SttBackend.LOCAL_SHERPA
-                    }
+                    val hasSherpaOnly = container.sherpaModelStore.installedModelFor(current.sourceLanguageCode) != null &&
+                        container.tinyAsrModelStore.installedPackFor(current.sourceLanguageCode) == null
+                    if (hasSherpaOnly) SttBackend.LOCAL_SHERPA else SttBackend.LOCAL_TINYASR
                 } else {
                     current.sttBackend
                 }
@@ -583,6 +613,38 @@ class MainViewModel(
     }
 
     /**
+     * Dismisses the one-time v2.2.0 TinyASR upgrade card while staying on TinyASR.
+     */
+    fun dismissTinyAsrUpgradeNotice() {
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(tinyAsrUpgradeNoticeActive = false) }
+        }
+    }
+
+    /**
+     * Cancels any in-flight automatic TinyASR upgrade download and restores Sherpa-ONNX permanently
+     * (settingsSchemaVersion stays at v2 so the upgrade migration will never override this choice).
+     */
+    fun revertUpgradeToSherpa() {
+        mutableState.value.tinyAsrNeededPack?.let { pack ->
+            container.tinyAsrModelStore.cancelDownload(pack)
+        }
+        viewModelScope.launch {
+            container.settingsRepository.update { current ->
+                val adjustedSource =
+                    if (SherpaModelCatalog.defaultFor(current.sourceLanguageCode) != null) current.sourceLanguageCode
+                    else "en"
+                current.copy(
+                    sttBackend = SttBackend.LOCAL_SHERPA,
+                    sourceLanguageCode = adjustedSource,
+                    settingsSchemaVersion = CaptionSettings.CURRENT_SETTINGS_SCHEMA_VERSION,
+                    tinyAsrUpgradeNoticeActive = false
+                )
+            }
+        }
+    }
+
+    /**
      * Activates an on-device backend and optionally sets a matching source language in one atomic update
      * (used by the redesigned Model Manager when tapping "Use" on an installed model pack).
      */
@@ -604,7 +666,8 @@ class MainViewModel(
                 }
                 current.copy(
                     sttBackend = backend,
-                    sourceLanguageCode = adjustedSource
+                    sourceLanguageCode = adjustedSource,
+                    tinyAsrUpgradeNoticeActive = false
                 )
             }
         }
@@ -676,7 +739,8 @@ class MainViewModel(
                 current.copy(
                     sttBackend = backend,
                     sourceLanguageCode = adjustedSource,
-                    audioSource = adjustedAudio
+                    audioSource = adjustedAudio,
+                    tinyAsrUpgradeNoticeActive = false
                 )
             }
         }

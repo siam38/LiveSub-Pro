@@ -62,9 +62,14 @@ data class CaptionSettings(
     val borderlineWarningDismissed: Boolean = false,
     val compatibilityGateDone: Boolean = false,
     val compatibilityOverride: Boolean = false,
-    val simulatedCompatibilityTier: String? = null
+    val simulatedCompatibilityTier: String? = null,
+
+    // Versioned settings migration (v1 = v2.1.x Sherpa default, v2 = v2.2.0 TinyASR default)
+    val settingsSchemaVersion: Int = CURRENT_SETTINGS_SCHEMA_VERSION,
+    val tinyAsrUpgradeNoticeActive: Boolean = false
 ) {
     companion object {
+        const val CURRENT_SETTINGS_SCHEMA_VERSION = 2
         val DEFAULT_BASE_URL: String = BuildConfig.DEFAULT_TRANSLATE_URL
         val DEFAULT_STT_URL: String = BuildConfig.DEFAULT_STT_URL
         const val UNSET_POSITION = -1

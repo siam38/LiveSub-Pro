@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -139,6 +140,7 @@ fun LiveScreen(
     var showTargetPicker by remember { mutableStateOf(false) }
     var showEnginePicker by remember { mutableStateOf(false) }
     var showRestrictedHelp by remember { mutableStateOf(false) }
+    var showConfirmSherpaRevert by remember { mutableStateOf(false) }
     var swapRotationTarget by remember { mutableFloatStateOf(0f) }
     val swapRotation by animateFloatAsState(
         targetValue = swapRotationTarget,
@@ -382,7 +384,35 @@ fun LiveScreen(
     }
 
     val prerequisitesAndAlertsBlock: @Composable () -> Unit = {
+        val showTinyAsrUpgradeCard = settings.tinyAsrUpgradeNoticeActive &&
+            settings.sttBackend == SttBackend.LOCAL_TINYASR &&
+            neededTinyPack != null
+
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+            AnimatedVisibility(
+                visible = showTinyAsrUpgradeCard,
+                enter = expandVertically(AppMotion.spatialSpring()) + fadeIn(AppMotion.effectsSpring()),
+                exit = shrinkVertically(AppMotion.snappySpatial()) + fadeOut(AppMotion.effectsSpring())
+            ) {
+                neededTinyPack?.let { pack ->
+                    TinyAsrUpgradeCard(
+                        packDisplayName = pack.displayName,
+                        downloadSizeMb = pack.downloadSizeMb,
+                        installed = uiState.tinyAsrActivePack != null,
+                        downloading = neededTinyState?.downloading == true,
+                        progress = neededTinyState?.progress ?: 0f,
+                        error = neededTinyState?.error,
+                        onDownload = { viewModel.downloadTinyAsrPack(pack) },
+                        onCancelDownload = { viewModel.cancelTinyAsrDownload(pack) },
+                        onUseSherpaAnyway = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showConfirmSherpaRevert = true
+                        },
+                        onDismiss = { viewModel.dismissTinyAsrUpgradeNotice() }
+                    )
+                }
+            }
+
             uiState.visibleUpdate?.let { update ->
                 StudioGroup {
                     StudioRow(
@@ -458,8 +488,15 @@ fun LiveScreen(
                 }
             }
 
+            val hasNeededPack = when (settings.sttBackend) {
+                SttBackend.LOCAL_TINYASR -> neededTinyPack != null
+                SttBackend.LOCAL_SHERPA -> neededSherpaModel != null
+                else -> false
+            }
+            val showMissingModelRow = missingModel && hasNeededPack && !showTinyAsrUpgradeCard
+
             AnimatedVisibility(
-                visible = !permissionsReady || missingModel,
+                visible = !permissionsReady || showMissingModelRow,
                 enter = expandVertically(AppMotion.spatialSpring()) + fadeIn(AppMotion.effectsSpring()),
                 exit = shrinkVertically(AppMotion.snappySpatial()) + fadeOut(AppMotion.effectsSpring())
             ) {
@@ -498,12 +535,7 @@ fun LiveScreen(
                             )
                             hasPrev = true
                         }
-                        val hasNeededPack = when (settings.sttBackend) {
-                            SttBackend.LOCAL_TINYASR -> neededTinyPack != null
-                            SttBackend.LOCAL_SHERPA -> neededSherpaModel != null
-                            else -> false
-                        }
-                        if (missingModel && hasNeededPack) {
+                        if (showMissingModelRow) {
                             val isDownloading = when (settings.sttBackend) {
                                 SttBackend.LOCAL_TINYASR -> neededTinyState?.downloading == true
                                 SttBackend.LOCAL_SHERPA -> neededSherpaState?.downloading == true
@@ -827,6 +859,58 @@ fun LiveScreen(
             onDismiss = { showRestrictedHelp = false }
         )
     }
+
+    if (showConfirmSherpaRevert) {
+        AlertDialog(
+            onDismissRequest = { showConfirmSherpaRevert = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = t["Switch back to Sherpa-ONNX?"],
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    Text(
+                        text = t["TinyASR v11 is recommended — it is faster, lighter on memory, and supports 75+ offline languages with built-in punctuation."],
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = t["Switching back will cancel any active TinyASR download and keep your previous Sherpa-ONNX engine. You can change engines anytime in Models."],
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showConfirmSherpaRevert = false },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(t["Keep TinyASR (Recommended)"])
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showConfirmSherpaRevert = false
+                        viewModel.revertUpgradeToSherpa()
+                    }
+                ) {
+                    Text(t["Use Sherpa anyway"])
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -1133,6 +1217,213 @@ private fun CinemaBroadcastStageCard(
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TinyAsrUpgradeCard(
+    packDisplayName: String,
+    downloadSizeMb: Int,
+    installed: Boolean,
+    downloading: Boolean,
+    progress: Float,
+    error: String?,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onUseSherpaAnyway: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val t = LocalUiStrings.current
+    val palette = LocalStudioPalette.current
+    val pct = (progress * 100f).toInt().coerceIn(0, 100)
+
+    val borderColor = if (installed) palette.readyGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val iconBg = if (installed) palette.readyGreenContainer else MaterialTheme.colorScheme.primaryContainer
+    val iconTint = if (installed) palette.readyGreen else MaterialTheme.colorScheme.onPrimaryContainer
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            installed -> t["TinyASR v11 is ready"]
+                            downloading -> t.format("Upgrading to TinyASR · %d%%", pct)
+                            else -> t["Upgraded to TinyASR v11"]
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            installed -> t.format("%s is installed and active.", packDisplayName)
+                            downloading -> t.format("Downloading %s (~%d MB)…", packDisplayName, downloadSizeMb)
+                            else -> t.format("%s (~%d MB) · Faster offline captions for 75+ languages.", packDisplayName, downloadSizeMb)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                TonalPill(
+                    text = when {
+                        installed -> t["Ready"]
+                        downloading -> "$pct%"
+                        else -> t["New"]
+                    },
+                    containerColor = if (installed) palette.readyGreenContainer else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (installed) palette.readyGreen else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+
+            if (downloading) {
+                WavyDownloadProgressBar(progress = progress)
+            }
+
+            error?.takeIf { it.isNotBlank() }?.let { errText ->
+                Text(
+                    text = errText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.liveRed
+                )
+            }
+
+            Text(
+                text = t["Your previous Sherpa models are untouched — you can switch back anytime."],
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                when {
+                    installed -> {
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = t["Got it"],
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onUseSherpaAnyway,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = t["Use Sherpa anyway"],
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    downloading -> {
+                        FilledTonalButton(
+                            onClick = onUseSherpaAnyway,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = t["Use Sherpa anyway"],
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = onCancelDownload,
+                            modifier = Modifier.defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = t["Cancel"],
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = onDownload,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = if (error != null) t["Retry"] else t["Download"],
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onUseSherpaAnyway,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Text(
+                                text = t["Use Sherpa anyway"],
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
