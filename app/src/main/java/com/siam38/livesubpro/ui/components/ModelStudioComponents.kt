@@ -208,16 +208,16 @@ fun <T> ConnectedToggleGroup(
             }
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.secondaryContainer
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
+                    MaterialTheme.colorScheme.surfaceContainer
                 },
                 animationSpec = AppMotion.effectsSpring(),
                 label = "toggleBg"
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -228,6 +228,7 @@ fun <T> ConnectedToggleGroup(
             Surface(
                 shape = shape,
                 color = bg,
+                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)) else null,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = AppSpacing.minTouchTarget)

@@ -47,7 +47,7 @@ data class CaptionSettings(
 
     // App appearance, localization & history
     val appThemeMode: String = "system",
-    val appAccentTheme: String = "cobalt",
+    val appAccentTheme: String = "rose",
     val amoledDark: Boolean = false,
     val uiLanguageCode: String = "system",
     val onboardingComplete: Boolean = false,

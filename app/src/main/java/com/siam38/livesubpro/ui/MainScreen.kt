@@ -11,7 +11,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,11 +33,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subtitles
@@ -69,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -81,9 +81,9 @@ import com.siam38.livesubpro.ui.components.elasticPress
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
 import com.siam38.livesubpro.ui.screens.LiveScreen
 import com.siam38.livesubpro.ui.screens.ModelManagerScreen
+import com.siam38.livesubpro.ui.screens.ModelsHubScreen
 import com.siam38.livesubpro.ui.screens.OverlayStudioScreen
 import com.siam38.livesubpro.ui.screens.SettingsScreen
-import com.siam38.livesubpro.ui.screens.ToolsScreen
 import com.siam38.livesubpro.ui.screens.UpdateScreen
 import com.siam38.livesubpro.ui.theme.AppMotion
 import com.siam38.livesubpro.ui.theme.AppSpacing
@@ -149,10 +149,11 @@ fun MainScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Reorganized 4-tab layout: Live -> Models -> Overlay -> Settings
     val tabs = listOf(
         NavTabSpec(t["Live"], Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
+        NavTabSpec(t["Models"], Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
         NavTabSpec(t["Overlay"], Icons.Filled.Subtitles, Icons.Outlined.Subtitles),
-        NavTabSpec(t["Tools"], Icons.Filled.Build, Icons.Outlined.Build),
         NavTabSpec(t["Settings"], Icons.Filled.Settings, Icons.Outlined.Settings)
     )
     val hasUpdateBadge = uiState.visibleUpdate != null
@@ -210,7 +211,7 @@ fun MainScreen(
                             targetState = activeTab,
                             transitionSpec = {
                                 val forward = targetState >= initialState
-                                val shift = if (forward) 32 else -32
+                                val shift = if (forward) 28 else -28
                                 (slideInHorizontally(AppMotion.spatialSpring()) { shift } +
                                     fadeIn(AppMotion.effectsSpring())) togetherWith
                                     (slideOutHorizontally(AppMotion.snappySpatial()) { -shift / 2 } +
@@ -231,20 +232,19 @@ fun MainScreen(
                                     onOpenModels = { subRoute = SubRoute.MODELS },
                                     onOpenUpdater = { subRoute = SubRoute.UPDATER }
                                 )
-                                1 -> OverlayStudioScreen(
-                                    uiState = uiState,
-                                    viewModel = viewModel
-                                )
-                                2 -> ToolsScreen(
+                                1 -> ModelsHubScreen(
                                     uiState = uiState,
                                     viewModel = viewModel,
-                                    onOpenModels = { subRoute = SubRoute.MODELS },
-                                    onOpenHistory = onHistory
+                                    onOpenModelCatalog = { subRoute = SubRoute.MODELS }
+                                )
+                                2 -> OverlayStudioScreen(
+                                    uiState = uiState,
+                                    viewModel = viewModel
                                 )
                                 else -> SettingsScreen(
                                     uiState = uiState,
                                     viewModel = viewModel,
-                                    onOpenModels = { subRoute = SubRoute.MODELS },
+                                    onOpenHistory = onHistory,
                                     onOpenUpdater = { subRoute = SubRoute.UPDATER },
                                     onOpenTutorial = { subRoute = SubRoute.TUTORIAL }
                                 )
@@ -253,14 +253,13 @@ fun MainScreen(
                     }
 
                     if (useSideRail) {
-                        // FlClash-inspired left side rail for landscape phones, foldables & tablets
                         CompositionLocalProvider(LocalBottomDockPadding provides 24.dp) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(MaterialTheme.colorScheme.background)
                             ) {
-                                FlClashSideRail(
+                                StudioSideRail(
                                     tabs = tabs,
                                     selectedIndex = activeTab,
                                     expanded = expandedRail,
@@ -273,29 +272,27 @@ fun MainScreen(
                             }
                         }
                     } else {
-                        // Compact phone shell with FlClash-inspired floating pill NavigationDock
-                        CompositionLocalProvider(LocalBottomDockPadding provides 104.dp) {
+                        CompositionLocalProvider(LocalBottomDockPadding provides 98.dp) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 tabContent(Modifier.fillMaxSize())
 
-                                // Soft bottom gradient scrim so scrolling cards blend cleanly behind the floating pill
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .height(104.dp)
+                                        .height(98.dp)
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
                                                     Color.Transparent,
-                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                                                     MaterialTheme.colorScheme.background
                                                 )
                                             )
                                         )
                                 )
 
-                                FloatingNavigationDock(
+                                StudioFloatingDock(
                                     tabs = tabs,
                                     selectedIndex = activeTab,
                                     hasUpdateBadge = hasUpdateBadge,
@@ -394,11 +391,11 @@ fun MainScreen(
 }
 
 /**
- * FlClash-inspired floating pill bottom NavigationDock with a spring-gliding active
- * indicator pill, crisp outlined ↔ filled icons, and haptic feedback.
+ * LiveSub Pro's signature low-profile floating Studio Squircle Dock (`22dp` corners)
+ * with a sleek gliding Coral top rim beam (`28dp x 3dp`) + subtle tonal active backdrop.
  */
 @Composable
-private fun FloatingNavigationDock(
+private fun StudioFloatingDock(
     tabs: List<NavTabSpec>,
     selectedIndex: Int,
     hasUpdateBadge: Boolean,
@@ -406,36 +403,47 @@ private fun FloatingNavigationDock(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(22.dp)
     Surface(
-        shape = CircleShape,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
-            .shadow(elevation = 12.dp, shape = CircleShape, clip = false)
-            .height(64.dp)
+            .shadow(elevation = 10.dp, shape = shape, clip = false)
+            .height(60.dp)
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(6.dp)
+                .padding(horizontal = 6.dp)
         ) {
             val itemWidth = maxWidth / tabs.size
-            val pillOffset by animateDpAsState(
+            val slotOffset by animateDpAsState(
                 targetValue = itemWidth * selectedIndex.coerceIn(0, tabs.lastIndex),
                 animationSpec = AppMotion.spatialSpring(),
-                label = "dockPillOffset"
+                label = "studioDockOffset"
             )
 
-            // Bouncy spring sliding indicator pill
+            // Soft tonal active tile + signature glowing top rim beam
             Box(
                 modifier = Modifier
-                    .offset(x = pillOffset)
+                    .offset(x = slotOffset)
                     .width(itemWidth)
                     .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(vertical = 5.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = slotOffset + (itemWidth - 28.dp) / 2f)
+                    .align(Alignment.TopStart)
+                    .width(28.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                    .background(MaterialTheme.colorScheme.primary)
             )
 
             Row(modifier = Modifier.fillMaxSize()) {
@@ -455,8 +463,8 @@ private fun FloatingNavigationDock(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .elasticPress(interaction, pressedScale = 0.92f)
-                            .clip(CircleShape)
+                            .elasticPress(interaction, pressedScale = 0.93f)
+                            .clip(RoundedCornerShape(16.dp))
                             .selectable(
                                 selected = selected,
                                 interactionSource = interaction,
@@ -477,7 +485,7 @@ private fun FloatingNavigationDock(
                                 imageVector = if (selected) spec.selectedIcon else spec.unselectedIcon,
                                 contentDescription = spec.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                             if (index == 3 && hasUpdateBadge) {
                                 Box(
@@ -492,7 +500,9 @@ private fun FloatingNavigationDock(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = spec.label,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
                             color = contentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -504,12 +514,8 @@ private fun FloatingNavigationDock(
     }
 }
 
-/**
- * FlClash-inspired left vertical Navigation Rail for landscape / foldable / tablet viewports
- * featuring an animated primary indicator strip beside the active destination.
- */
 @Composable
-private fun FlClashSideRail(
+private fun StudioSideRail(
     tabs: List<NavTabSpec>,
     selectedIndex: Int,
     expanded: Boolean,
@@ -531,7 +537,7 @@ private fun FlClashSideRail(
             val selected = index == selectedIndex
             val interaction = remember { MutableInteractionSource() }
             val bg by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else Color.Transparent,
                 animationSpec = AppMotion.effectsSpring(),
                 label = "railItemBg"
             )

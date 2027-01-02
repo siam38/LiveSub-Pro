@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -192,7 +194,7 @@ fun SectionLabel(
 }
 
 /**
- * Sculptural FlClash-inspired bento container card (24dp corners, tonal surfaceContainerLow,
+ * Sculptural Cinema Studio bento container card (24dp corners, tonal surfaceContainerLow,
  * zero noisy gray hairline border).
  */
 @Composable
@@ -429,8 +431,8 @@ fun StudioSliderRow(
 }
 
 /**
- * FlClash-inspired smooth sliding pill segmented bar with spring indicator physics,
- * 48dp touch height, and `secondaryContainer` accent discipline.
+ * High-contrast sliding pill segmented bar with unmistakable active state
+ * (`primaryContainer` pill + subtle `primary` ring on a recessed `surfaceContainer` track).
  */
 @Composable
 fun <T> StudioSegmentedBar(
@@ -448,7 +450,7 @@ fun <T> StudioSegmentedBar(
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(4.dp)
     ) {
         val segmentWidth = maxWidth / options.size
@@ -458,22 +460,23 @@ fun <T> StudioSegmentedBar(
             label = "segmentedPillOffset"
         )
 
-        // Smooth spring-gliding active pill
-        Box(
+        // Unmistakable high-contrast spring-gliding active pill
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
             modifier = Modifier
                 .offset(x = indicatorOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-        )
+        ) {}
 
         Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEach { (value, label) ->
                 val isSelected = value == selected
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
+                        MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -500,13 +503,170 @@ fun <T> StudioSegmentedBar(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        ),
                         color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Full-width vertical Language Route Card used on both Live and Onboarding.
+ * Gives long language names (e.g. "Chinese (Mandarin)", "Bengali (বাংলা)") full horizontal
+ * room with zero truncation or label wrapping misalignment, bridged on the trailing edge
+ * by a 48dp spinning Swap button.
+ */
+@Composable
+fun LanguageRouteCard(
+    sourceName: String,
+    targetName: String,
+    translationEnabled: Boolean,
+    canSwap: Boolean,
+    swapRotation: Float,
+    onSelectSource: () -> Unit,
+    onSelectTarget: () -> Unit,
+    onSwap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val t = LocalUiStrings.current
+    val haptic = LocalHapticFeedback.current
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        if (translationEnabled) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val srcInt = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .elasticPress(srcInt, 0.985f)
+                            .clickable(
+                                interactionSource = srcInt,
+                                indication = androidx.compose.material3.ripple(),
+                                role = Role.Button,
+                                onClick = onSelectSource
+                            )
+                            .padding(
+                                start = AppSpacing.md,
+                                end = 72.dp,
+                                top = AppSpacing.sm,
+                                bottom = AppSpacing.sm
+                            ),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = t["Source (spoken)"],
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = sourceName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = AppSpacing.md, end = 72.dp),
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    val tgtInt = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .elasticPress(tgtInt, 0.985f)
+                            .clickable(
+                                interactionSource = tgtInt,
+                                indication = androidx.compose.material3.ripple(),
+                                role = Role.Button,
+                                onClick = onSelectTarget
+                            )
+                            .padding(
+                                start = AppSpacing.md,
+                                end = 72.dp,
+                                top = AppSpacing.sm,
+                                bottom = AppSpacing.sm
+                            ),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = t["Target (translation)"],
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = targetName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Floating 48dp circular Swap button cleanly bridging the From & To rows
+                val swapInt = remember { MutableInteractionSource() }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = AppSpacing.md)
+                        .size(AppSpacing.minTouchTarget)
+                        .elasticPress(swapInt, 0.90f)
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = canSwap,
+                            interactionSource = swapInt,
+                            indication = androidx.compose.material3.ripple(),
+                            role = Role.Button
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwap()
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = t["Swap"],
+                            tint = if (canSwap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer { rotationZ = swapRotation }
+                        )
+                    }
+                }
+            }
+        } else {
+            StudioRow(
+                title = t["Spoken language"],
+                subtitle = t["Direct live captions · no translation, lowest latency"],
+                trailingText = sourceName,
+                onClick = onSelectSource
+            )
         }
     }
 }

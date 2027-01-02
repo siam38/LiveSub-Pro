@@ -20,80 +20,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.siam38.livesubpro.ui.theme.AppMotion
 import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
+import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Material 3 Expressive scalloped Cookie shape (e.g., 9-lobed hero toggle, 12-lobed backdrop,
- * 7-lobed badge), inspired by FlClash / Prism UI's organic morphing status controls.
- *
- * When [morphProgress] == 0f, renders a pure circle; when == 1f, renders the full scalloped
- * cookie with [lobes] smooth sinusoidal petals of depth [amplitude].
- */
-class ExpressiveCookieShape(
-    private val lobes: Int = 9,
-    private val morphProgress: Float = 1f,
-    private val amplitude: Float = 0.085f
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val baseRadius = min(cx, cy)
-        val effectiveAmp = (amplitude * morphProgress.coerceIn(0f, 1.15f)).coerceIn(0f, 0.22f)
-        val steps = (lobes * 14).coerceIn(72, 180)
-        val path = Path()
-        for (i in 0..steps) {
-            val theta = (2.0 * PI * i) / steps
-            val r = baseRadius * (1f - effectiveAmp + effectiveAmp * cos(lobes * theta).toFloat())
-            val x = cx + r * cos(theta).toFloat()
-            val y = cy + r * sin(theta).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        return Outline.Generic(path)
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ExpressiveCookieShape) return false
-        return lobes == other.lobes &&
-            morphProgress == other.morphProgress &&
-            amplitude == other.amplitude
-    }
-
-    override fun hashCode(): Int {
-        var result = lobes
-        result = 31 * result + morphProgress.hashCode()
-        result = 31 * result + amplitude.hashCode()
-        return result
-    }
-}
-
-/**
- * Tactile spring squish on press (mirroring FlClash's ElasticPress) without interfering
- * with scroll or click detection. Pass the clickable's [interactionSource] so press state
- * stays perfectly synchronized with ripple and click.
+ * Tactile spring press scale modifier so buttons and studio cards respond smoothly
+ * without interfering with scrolling or touch ripples.
  */
 fun Modifier.elasticPress(
     interactionSource: InteractionSource,
@@ -115,16 +57,16 @@ fun Modifier.elasticPress(
 }
 
 /**
- * Subtle one-shot staggered entrance for bento dashboard cards, capped cleanly under 240ms
- * total stagger so screens glide in without delaying user interaction.
+ * Subtle one-shot staggered entrance for studio cards, capped under 180ms total
+ * so transitions glide cleanly without feeling sluggish.
  */
 fun Modifier.staggeredEntrance(
     index: Int,
-    stepMs: Int = 35
+    stepMs: Int = 30
 ): Modifier = composed {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val wait = AppMotion.staggerDelayMs(index, stepMs).coerceAtMost(210)
+        val wait = AppMotion.staggerDelayMs(index, stepMs).coerceAtMost(180)
         if (wait > 0) delay(wait.toLong())
         visible = true
     }
@@ -134,7 +76,7 @@ fun Modifier.staggeredEntrance(
         label = "staggerAlpha"
     )
     val offsetY by animateFloatAsState(
-        targetValue = if (visible) 0f else 18f,
+        targetValue = if (visible) 0f else 14f,
         animationSpec = AppMotion.spatialSpring(),
         label = "staggerOffset"
     )
@@ -145,102 +87,94 @@ fun Modifier.staggeredEntrance(
 }
 
 /**
- * FlClash-inspired smooth quadratic Bézier area sparkline with vertical gradient fade.
- * Renders a living signal curve inside Bento telemetry cards:
- * - When [active] is true and [samples] has live data, smoothly plots real audio RMS / telemetry history.
- * - When idle, draws a calm, subtly breathing organic studio wave so the card feels alive without noise.
+ * LiveSub Pro's signature vertical Cinema Audio Equalizer ribbon.
+ * Draws symmetric vertical rounded pill bars tailored specifically for real-time speech
+ * & cinema sound monitoring:
+ * - On standby: calm, low-amplitude breathing studio bars.
+ * - While live: responsive multi-band bars dancing smoothly to real captured audio RMS.
  */
 @Composable
-fun SparklineAreaCanvas(
-    samples: List<Float>,
+fun CinemaEqualizerCanvas(
+    audioLevel: Float,
     active: Boolean,
-    lineColor: Color,
+    barColor: Color,
+    idleColor: Color,
     modifier: Modifier = Modifier,
-    phaseOffset: Float = 0f
+    barCount: Int = 15
 ) {
-    val infinite = rememberInfiniteTransition(label = "sparklineBreath")
+    val smoothedLevel by animateFloatAsState(
+        targetValue = if (active) audioLevel.coerceIn(0.08f, 1f) else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "eqAudioLevel"
+    )
+    val infinite = rememberInfiniteTransition(label = "eqRibbon")
     val phase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (active) 2400 else 5200, easing = LinearEasing),
+            animation = tween(durationMillis = if (active) 1300 else 3600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "sparklinePhase"
+        label = "eqPhase"
     )
 
-    val fillBrush = remember(lineColor, active) {
+    val activeBrush = remember(barColor) {
         Brush.verticalGradient(
-            colors = listOf(
-                lineColor.copy(alpha = if (active) 0.28f else 0.14f),
-                lineColor.copy(alpha = 0.01f)
-            )
+            colors = listOf(barColor, barColor.copy(alpha = 0.55f))
         )
     }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        if (w <= 4f || h <= 4f) return@Canvas
+        if (w <= 8f || h <= 8f || barCount <= 0) return@Canvas
 
-        val count = 18
-        val points = FloatArray(count)
-        val hasLive = active && samples.isNotEmpty()
-        for (i in 0 until count) {
-            val t = i.toFloat() / (count - 1)
-            val value = if (hasLive) {
-                val sampleIdx = ((i.toFloat() / (count - 1)) * (samples.size - 1)).toInt()
-                    .coerceIn(0, samples.lastIndex)
-                val base = samples[sampleIdx].coerceIn(0.06f, 0.96f)
-                val ripple = (sin(t * 2.5 * PI + phase + phaseOffset) * 0.04).toFloat()
-                (base + ripple).coerceIn(0.08f, 0.95f)
+        val gap = 5.dp.toPx()
+        val barWidth = ((w - gap * (barCount - 1)) / barCount).coerceIn(3.dp.toPx(), 7.dp.toPx())
+        val totalSpan = barWidth * barCount + gap * (barCount - 1)
+        val startX = (w - totalSpan) / 2f
+        val midY = h / 2f
+        val centerIdx = (barCount - 1) / 2f
+
+        for (i in 0 until barCount) {
+            val distNorm = abs(i - centerIdx) / centerIdx.coerceAtLeast(1f)
+            // Symmetric bell-curve envelope peaking toward center bars
+            val envelope = (1f - distNorm * 0.62f).coerceIn(0.28f, 1f)
+            val harmonic = (0.5f + 0.5f * sin(phase + i * 0.72f)).toFloat()
+            val harmonic2 = (0.5f + 0.5f * sin(phase * 1.6f - i * 0.45f)).toFloat()
+
+            val frac = if (active) {
+                val base = 0.16f + smoothedLevel * 0.76f * envelope
+                val dance = (0.35f + 0.65f * (harmonic * 0.65f + harmonic2 * 0.35f))
+                (base * dance).coerceIn(0.14f, 0.96f)
             } else {
-                // Calm organic dual-harmonic studio baseline
-                val wave1 = sin(t * 2.1 * PI + phase + phaseOffset) * 0.16
-                val wave2 = sin(t * 4.3 * PI - phase * 0.6 + phaseOffset) * 0.08
-                (0.42 + wave1 + wave2).toFloat().coerceIn(0.14f, 0.78f)
+                val breath = 0.16f + 0.24f * envelope * (0.45f + 0.55f * harmonic)
+                breath.coerceIn(0.12f, 0.48f)
             }
-            points[i] = value
+
+            val barH = (h * frac).coerceAtLeast(barWidth)
+            val x = startX + i * (barWidth + gap)
+            val y = midY - barH / 2f
+            val r = barWidth / 2f
+
+            if (active) {
+                drawRoundRect(
+                    brush = activeBrush,
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, barH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+            } else {
+                drawRoundRect(
+                    color = idleColor.copy(alpha = 0.55f + 0.35f * envelope),
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, barH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+            }
         }
-
-        val topPad = 4.dp.toPx()
-        val bottomPad = 2.dp.toPx()
-        val usableH = (h - topPad - bottomPad).coerceAtLeast(4f)
-        val stepX = w / (count - 1)
-
-        val linePath = Path()
-        val areaPath = Path()
-
-        var prevX = 0f
-        var prevY = topPad + usableH * (1f - points[0])
-        linePath.moveTo(prevX, prevY)
-        areaPath.moveTo(0f, h)
-        areaPath.lineTo(prevX, prevY)
-
-        for (i in 1 until count) {
-            val curX = i * stepX
-            val curY = topPad + usableH * (1f - points[i])
-            val midX = (prevX + curX) / 2f
-            val midY = (prevY + curY) / 2f
-            linePath.quadraticTo(prevX, prevY, midX, midY)
-            areaPath.quadraticTo(prevX, prevY, midX, midY)
-            prevX = curX
-            prevY = curY
-        }
-        linePath.lineTo(prevX, prevY)
-        areaPath.lineTo(prevX, prevY)
-        areaPath.lineTo(w, h)
-        areaPath.close()
-
-        drawPath(path = areaPath, brush = fillBrush)
-        drawPath(
-            path = linePath,
-            color = lineColor.copy(alpha = if (active) 0.95f else 0.68f),
-            style = Stroke(
-                width = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
     }
 }

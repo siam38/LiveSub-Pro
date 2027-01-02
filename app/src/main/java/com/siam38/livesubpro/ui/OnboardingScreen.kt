@@ -35,12 +35,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +63,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -76,14 +72,15 @@ import com.siam38.livesubpro.R
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.speech.SherpaModelCatalog
 import com.siam38.livesubpro.speech.TinyAsrModelCatalog
-import com.siam38.livesubpro.ui.components.ConnectedToggleGroup
 import com.siam38.livesubpro.ui.components.ExpressiveSectionHeading
 import com.siam38.livesubpro.ui.components.ExpressiveSegmentedCard
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
+import com.siam38.livesubpro.ui.components.LanguageRouteCard
 import com.siam38.livesubpro.ui.components.MultiThemePreviews
 import com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard
 import com.siam38.livesubpro.ui.components.SegmentedCardPosition
 import com.siam38.livesubpro.ui.components.SpeechEngineSelectorSection
+import com.siam38.livesubpro.ui.components.StudioSegmentedBar
 import com.siam38.livesubpro.ui.components.TonalPill
 import com.siam38.livesubpro.ui.components.WavyDownloadProgressBar
 import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
@@ -382,118 +379,27 @@ internal fun OnboardingScreenContent(
 
                             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                                 ExpressiveSectionHeading(title = t["Mode & Languages"])
-                                ConnectedToggleGroup(
+                                StudioSegmentedBar(
                                     options = listOf(
-                                        Triple(true, t["Translate"], null),
-                                        Triple(false, t["Captions Only"], null)
+                                        true to t["Translate"],
+                                        false to t["Captions Only"]
                                     ),
                                     selected = settings.translationEnabled,
                                     onSelect = onSelectTranslationEnabled
                                 )
-                                ExpressiveSegmentedCard(position = SegmentedCardPosition.SINGLE) {
-                                    if (settings.translationEnabled) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(AppSpacing.sm),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable(role = Role.Button) { showSourcePicker = true }
-                                                    .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                                                verticalArrangement = Arrangement.Center
-                                            ) {
-                                                Text(
-                                                    text = t["Source (spoken)"],
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Text(
-                                                    text = sourceName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    swapRotationTarget += 180f
-                                                    onSwapLanguages()
-                                                },
-                                                enabled = canSwap,
-                                                modifier = Modifier
-                                                    .size(AppSpacing.minTouchTarget)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.SwapHoriz,
-                                                    contentDescription = t["Swap"],
-                                                    tint = if (canSwap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                    modifier = Modifier
-                                                        .size(20.dp)
-                                                        .rotate(swapRotation)
-                                                )
-                                            }
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable(role = Role.Button) { showTargetPicker = true }
-                                                    .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                                                horizontalAlignment = Alignment.End,
-                                                verticalArrangement = Arrangement.Center
-                                            ) {
-                                                Text(
-                                                    text = t["Target (translation)"],
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Text(
-                                                    text = targetName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                                                .clickable(role = Role.Button) { showSourcePicker = true }
-                                                .padding(AppSpacing.md),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = t["Spoken language"],
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = t["Direct live captions · no translation"],
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            TonalPill(
-                                                text = sourceName,
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
+                                LanguageRouteCard(
+                                    sourceName = sourceName,
+                                    targetName = targetName,
+                                    translationEnabled = settings.translationEnabled,
+                                    canSwap = canSwap,
+                                    swapRotation = swapRotation,
+                                    onSelectSource = { showSourcePicker = true },
+                                    onSelectTarget = { showTargetPicker = true },
+                                    onSwap = {
+                                        swapRotationTarget += 180f
+                                        onSwapLanguages()
                                     }
-                                }
+                                )
                             }
                         }
 
@@ -590,7 +496,7 @@ internal fun OnboardingScreenContent(
                                 )
                                 Text(
                                     text = t.format(
-                                        "Download the %s neural model once to transcribe completely offline, or skip and download later from Tools.",
+                                        "Download the %s neural model once to transcribe completely offline, or skip and download later from Models.",
                                         sourceName
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -628,7 +534,7 @@ internal fun OnboardingScreenContent(
                                         )
                                     } else {
                                         OnboardingNoModelNeededCard(
-                                            message = t["No on-device model is required for your current configuration. You can download models anytime from Tools → Speech Models."]
+                                            message = t["No on-device model is required for your current configuration. You can download models anytime from Models → Speech Models."]
                                         )
                                     }
                                     if (sherpaModelForSource != null) {
@@ -669,7 +575,7 @@ internal fun OnboardingScreenContent(
                                         )
                                     } else {
                                         OnboardingNoModelNeededCard(
-                                            message = t["No on-device model is required for your current configuration. You can download models anytime from Tools → Speech Models."]
+                                            message = t["No on-device model is required for your current configuration. You can download models anytime from Models → Speech Models."]
                                         )
                                     }
                                     if (tinyPackForSource != null) {
@@ -684,7 +590,7 @@ internal fun OnboardingScreenContent(
 
                                 else -> {
                                     OnboardingNoModelNeededCard(
-                                        message = t["No on-device model is required for your current configuration. You can download models anytime from Tools → Speech Models."]
+                                        message = t["No on-device model is required for your current configuration. You can download models anytime from Models → Speech Models."]
                                     )
                                 }
                             }

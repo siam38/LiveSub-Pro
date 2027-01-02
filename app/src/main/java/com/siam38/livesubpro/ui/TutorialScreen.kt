@@ -105,7 +105,7 @@ fun TutorialScreen(
                 GuideStep(
                     number = "01",
                     title = t["Download a Speech Model"],
-                    body = t["Open Tools → Speech Models and download the language you listen to. Models run fully offline via TinyASR (75+ languages) or Sherpa-ONNX."]
+                    body = t["Open Models → Speech Models and download the language you listen to. Models run fully offline via TinyASR (75+ languages) or Sherpa-ONNX."]
                 )
                 StudioDivider()
                 GuideStep(

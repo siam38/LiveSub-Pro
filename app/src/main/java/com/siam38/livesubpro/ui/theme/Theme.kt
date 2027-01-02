@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Curated accent palettes inspired by FlClash (Studio Cobalt, Warm Amber Obsidian,
- * Broadcast Mint, Studio Iris, Cinema Coral, and Android 12+ Dynamic Material You).
+ * Curated LiveSub Pro Cinema Studio accent palettes (Cinema Coral default, Studio Cobalt,
+ * Warm Amber Obsidian, Broadcast Mint, Studio Iris, and Android 12+ Dynamic Material You).
  */
 enum class AppAccentTheme(
     val id: String,
@@ -34,16 +34,16 @@ enum class AppAccentTheme(
     val swatchLight: Color,
     val swatchDark: Color
 ) {
+    ROSE("rose", "Coral", Color(0xFFE11D48), Color(0xFFFF6B81)),
     COBALT("cobalt", "Cobalt", Color(0xFF2563EB), Color(0xFF6BA6FF)),
     AMBER("amber", "Amber", Color(0xFFEA7600), Color(0xFFFF9E44)),
     EMERALD("emerald", "Mint", Color(0xFF059669), Color(0xFF34D399)),
     VIOLET("violet", "Iris", Color(0xFF7C3AED), Color(0xFFA78BFA)),
-    ROSE("rose", "Coral", Color(0xFFE11D48), Color(0xFFFB7185)),
-    DYNAMIC("dynamic", "Wallpaper", Color(0xFF4F46E5), Color(0xFF93C5FD));
+    DYNAMIC("dynamic", "Wallpaper", Color(0xFFE11D48), Color(0xFFFF8FA3));
 
     companion object {
         fun fromId(id: String): AppAccentTheme =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: COBALT
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ROSE
     }
 }
 
@@ -170,7 +170,7 @@ private val CobaltDark = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2A354B)
 )
 
-/** FlClash signature warm obsidian + amber palette */
+/** Warm obsidian + amber studio palette */
 private val AmberLight = lightColorScheme(
     primary = Color(0xFFDF6C00),
     onPrimary = Color(0xFFFFFFFF),
@@ -358,42 +358,42 @@ private val RoseLight = CobaltLight.copy(
 )
 
 private val RoseDark = darkColorScheme(
-    primary = Color(0xFFFB7185),
+    primary = Color(0xFFFF6B81),
     onPrimary = Color(0xFF420614),
-    primaryContainer = Color(0xFF541827),
-    onPrimaryContainer = Color(0xFFFFE4E6),
-    secondary = Color(0xFFC9AAB0),
+    primaryContainer = Color(0xFF5C1929),
+    onPrimaryContainer = Color(0xFFFFE4E8),
+    secondary = Color(0xFFD2B0B7),
     onSecondary = Color(0xFF29171B),
-    secondaryContainer = Color(0xFF322025),
-    onSecondaryContainer = Color(0xFFF4E1E5),
+    secondaryContainer = Color(0xFF392329),
+    onSecondaryContainer = Color(0xFFF9E5E9),
     tertiary = Color(0xFFFBBF24),
     onTertiary = Color(0xFF2E1E04),
     tertiaryContainer = Color(0xFF422C08),
     onTertiaryContainer = Color(0xFFFEF3C7),
-    background = Color(0xFF110D0F),
+    background = Color(0xFF0F0B0D),
     onBackground = Color(0xFFFAF2F4),
-    surface = Color(0xFF151013),
+    surface = Color(0xFF130E11),
     onSurface = Color(0xFFFAF2F4),
     surfaceVariant = Color(0xFF261D21),
-    onSurfaceVariant = Color(0xFFB39AA0),
-    surfaceTint = Color(0xFFFB7185),
+    onSurfaceVariant = Color(0xFFB59BA1),
+    surfaceTint = Color(0xFFFF6B81),
     inverseSurface = Color(0xFFF5EAEB),
     inverseOnSurface = Color(0xFF1F1618),
     inversePrimary = Color(0xFFE11D48),
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF3D161C),
+    errorContainer = Color(0xFF42151B),
     onErrorContainer = Color(0xFFFECACA),
-    outline = Color(0xFF523E44),
-    outlineVariant = Color(0xFF302327),
+    outline = Color(0xFF564047),
+    outlineVariant = Color(0xFF302328),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF3E2E33),
-    surfaceDim = Color(0xFF0B080A),
-    surfaceContainerLowest = Color(0xFF0A0708),
-    surfaceContainerLow = Color(0xFF1B1518),
-    surfaceContainer = Color(0xFF221B1F),
-    surfaceContainerHigh = Color(0xFF2C2328),
-    surfaceContainerHighest = Color(0xFF372C32)
+    surfaceBright = Color(0xFF3F2E34),
+    surfaceDim = Color(0xFF0A0709),
+    surfaceContainerLowest = Color(0xFF080607),
+    surfaceContainerLow = Color(0xFF191316),
+    surfaceContainer = Color(0xFF221A1E),
+    surfaceContainerHigh = Color(0xFF2D2227),
+    surfaceContainerHighest = Color(0xFF382B31)
 )
 
 internal fun resolveColorScheme(
@@ -409,8 +409,8 @@ internal fun resolveColorScheme(
             AppAccentTheme.AMBER -> if (darkTheme) AmberDark else AmberLight
             AppAccentTheme.EMERALD -> if (darkTheme) EmeraldDark else EmeraldLight
             AppAccentTheme.VIOLET -> if (darkTheme) VioletDark else VioletLight
-            AppAccentTheme.ROSE -> if (darkTheme) RoseDark else RoseLight
-            AppAccentTheme.COBALT, AppAccentTheme.DYNAMIC -> if (darkTheme) CobaltDark else CobaltLight
+            AppAccentTheme.COBALT -> if (darkTheme) CobaltDark else CobaltLight
+            AppAccentTheme.ROSE, AppAccentTheme.DYNAMIC -> if (darkTheme) RoseDark else RoseLight
         }
     }
     return if (darkTheme && amoledDark) {
@@ -532,7 +532,7 @@ private val LiveSubShapes = Shapes(
 @Composable
 fun LiveSubProTheme(
     themeMode: String = "system",
-    accentTheme: String = "cobalt",
+    accentTheme: String = "rose",
     amoledDark: Boolean = false,
     content: @Composable () -> Unit
 ) {

@@ -88,14 +88,14 @@ class CaptionSettingsTest {
     @Test
     fun defaults_themePaletteAndAmoled_areSafe() {
         val s = CaptionSettings()
-        assertEquals("cobalt", s.appAccentTheme)
+        assertEquals("rose", s.appAccentTheme)
         assertFalse(s.amoledDark)
         assertEquals(
             com.siam38.livesubpro.ui.theme.AppAccentTheme.AMBER,
             com.siam38.livesubpro.ui.theme.AppAccentTheme.fromId("amber")
         )
         assertEquals(
-            com.siam38.livesubpro.ui.theme.AppAccentTheme.COBALT,
+            com.siam38.livesubpro.ui.theme.AppAccentTheme.ROSE,
             com.siam38.livesubpro.ui.theme.AppAccentTheme.fromId("unknown_theme")
         )
     }

@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val themeMode = settings?.appThemeMode ?: "system"
-            val accentTheme = settings?.appAccentTheme ?: "cobalt"
+            val accentTheme = settings?.appAccentTheme ?: "rose"
             val amoledDark = settings?.amoledDark ?: false
             val darkTheme = when (themeMode.lowercase()) {
                 "dark" -> true
