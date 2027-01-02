@@ -52,7 +52,7 @@ val hasReleaseSigning: Boolean =
 // (debug suffix adds "-dev" -> 2.0.0-dev); CI builds can inject explicit
 // ANDROID_VERSION_NAME / ANDROID_VERSION_CODE or derive 2.0.<run_number>.
 val baseMajor = 2
-val baseMinor = 1
+val baseMinor = 2
 val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
 val appVersionCode: Int = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
     ?: (baseMajor * 100_000 + baseMinor * 1_000 + ciRunNumber.coerceAtLeast(1))
