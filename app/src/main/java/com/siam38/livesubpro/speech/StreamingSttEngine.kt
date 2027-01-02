@@ -20,22 +20,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
  * Continuous, low-latency speech-to-text engine backed by a live
- * [SherpaStreamingSession]. Reads 16 kHz mono PCM16 directly into a reusable
+ * [StreamingSttSession]. Reads 16 kHz mono PCM16 directly into a reusable
  * [ShortArray] from either the mic or MediaProjection system-audio capture
- * and feeds ~100 ms chunks straight into Sherpa-ONNX, emitting partial results
+ * and feeds ~100 ms chunks straight into the active on-device ASR engine, emitting partial results
  * as they evolve and final segments on silence/max-length boundaries.
  *
  * Threading invariant: [captureLoop] is the SOLE owner of native [StreamingSttSession]
- * calls (`feedShorts`, `resetStream`, `finish`, `close`) and `AudioRecord.release()`,
+ * calls (`feedEvents`, `resetStream`, `finishEvents`, `close`) and `AudioRecord.release()`,
  * guaranteeing zero JNI use-after-free races on stop.
  */
 class StreamingSttEngine(
@@ -79,12 +81,15 @@ class StreamingSttEngine(
 
     override suspend fun stopAndJoin() {
         stopInternal(RecognitionStatus.IDLE)
-        val sJob = startJob
-        val cJob = captureJob
-        startJob = null
-        captureJob = null
-        try { sJob?.join() } catch (_: Throwable) {}
-        try { cJob?.join() } catch (_: Throwable) {}
+        withContext(NonCancellable) {
+            val sJob = startJob
+            startJob = null
+            try { sJob?.join() } catch (_: Throwable) {}
+            // Read captureJob strictly AFTER startJob completes so a just-launched captureLoop is never missed.
+            val cJob = captureJob
+            captureJob = null
+            try { cJob?.join() } catch (_: Throwable) {}
+        }
     }
 
     private fun stopInternal(finalStatus: RecognitionStatus) {

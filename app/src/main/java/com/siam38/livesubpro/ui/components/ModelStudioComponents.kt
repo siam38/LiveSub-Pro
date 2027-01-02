@@ -1,6 +1,7 @@
 package com.siam38.livesubpro.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,8 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -28,22 +27,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -58,6 +74,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.siam38.livesubpro.settings.AudioSource
+import com.siam38.livesubpro.settings.SttBackend
+import com.siam38.livesubpro.ui.l10n.LocalUiStrings
 import com.siam38.livesubpro.ui.theme.AppMotion
 import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
@@ -227,7 +246,7 @@ fun <T> ConnectedToggleGroup(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -255,65 +274,47 @@ fun <T> ConnectedToggleGroup(
 }
 
 /**
- * Friendly comparison card for selecting a speech recognition engine (used in both Onboarding
- * and the in-app Engine Picker sheet). Lifts radio selection semantics onto the full row.
+ * Clean, spacious hero card promoting TinyASR as the flagship default on-device engine.
+ * Places the Recommended badge in its own dedicated top header row so it never collides
+ * with the title or clips to "R..." on narrow screens or large font scales.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EngineChoiceCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    highlights: List<String>,
+fun TinyAsrHeroEngineCard(
     selected: Boolean,
-    recommendedBadge: String? = null,
-    statusNote: String? = null,
-    position: SegmentedCardPosition = SegmentedCardPosition.SINGLE,
+    recommendedLabel: String,
+    subtitle: String,
+    matchSummary: String?,
+    matchInstalled: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val t = LocalUiStrings.current
+    val palette = LocalStudioPalette.current
     val haptic = LocalHapticFeedback.current
-    val shape = segmentedShapeFor(position)
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = AppMotion.effectsSpring(),
-        label = "engineCardBg"
-    )
+    val shape = RoundedCornerShape(24.dp)
+
     val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         animationSpec = AppMotion.effectsSpring(),
-        label = "engineCardBorder"
+        label = "tinyHeroBorder"
     )
-    val iconContainer by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+    val heroGradient = Brush.verticalGradient(
+        colors = if (selected) {
+            listOf(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.surfaceContainer
+            )
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        animationSpec = AppMotion.effectsSpring(),
-        label = "engineIconBg"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = AppMotion.effectsSpring(),
-        label = "engineIconFg"
+            listOf(
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        }
     )
 
     Surface(
         shape = shape,
-        color = bg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
@@ -332,54 +333,44 @@ fun EngineChoiceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(heroGradient)
                 .padding(AppSpacing.md),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
+            // Dedicated top row: icon badge + Recommended pill + radio indicator (zero truncation!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(iconContainer),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(Modifier.width(AppSpacing.sm))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
-                        if (!recommendedBadge.isNullOrBlank()) {
-                            TonalPill(
-                                text = recommendedBadge,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    TonalPill(
+                        text = recommendedLabel,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
-                Spacer(Modifier.width(AppSpacing.xs))
+
                 Icon(
                     imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                     contentDescription = null,
@@ -388,35 +379,366 @@ fun EngineChoiceCard(
                 )
             }
 
-            if (highlights.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+            // Crisp title & 1-2 line plain-English pitch
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
+                Text(
+                    text = t["TinyASR"],
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Clean 3-column studio spec bar (replaces noisy floating chip walls)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    highlights.forEach { tag ->
-                        TonalPill(
-                            text = tag,
-                            containerColor = if (selected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
+                    HeroSpecMetric(value = "75+", label = t["Languages"], modifier = Modifier.weight(1f))
+                    HeroSpecMetric(value = "~34 MB", label = t["Per pack"], modifier = Modifier.weight(1f))
+                    HeroSpecMetric(value = t["Offline"], label = t["System & Mic"], modifier = Modifier.weight(1f))
                 }
             }
 
-            if (!statusNote.isNullOrBlank()) {
-                Text(
-                    text = statusNote,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+            // Calm single-line language readiness note
+            if (!matchSummary.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (matchInstalled) palette.readyGreen else MaterialTheme.colorScheme.primary)
+                    )
+                    Text(
+                        text = matchSummary,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (matchInstalled) palette.readyGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSpecMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Compact 2-line radio row for secondary speech engines (Sherpa-ONNX, Android Built-in, Remote Whisper).
+ * Zero chip soup, zero truncation, 48dp+ touch target.
+ */
+@Composable
+fun CompactEngineOptionRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    position: SegmentedCardPosition,
+    helperNote: String? = null,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val shape = segmentedShapeFor(position)
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = AppMotion.effectsSpring(),
+        label = "compactEngineBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = AppMotion.effectsSpring(),
+        label = "compactEngineBorder"
+    )
+
+    Surface(
+        shape = shape,
+        color = bg,
+        border = if (selected) BorderStroke(1.5.dp, borderColor) else null,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = {
+                    if (!selected) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onSelect()
+                }
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 60.dp)
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+            Spacer(Modifier.width(AppSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!helperNote.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = helperNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Spacer(Modifier.width(AppSpacing.xs))
+            Icon(
+                imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Reusable TinyASR-first Engine Selector block used by both First-Launch Onboarding and
+ * the in-app Engine Picker bottom sheet (TinyASR promoted as Hero, Sherpa / Built-in / Whisper
+ * tucked cleanly inside "More engines").
+ */
+@Composable
+fun SpeechEngineSelectorSection(
+    selected: SttBackend,
+    audioSource: AudioSource,
+    tinyMatchSummary: String?,
+    tinyMatchInstalled: Boolean,
+    sherpaMatchSummary: String?,
+    onSelect: (SttBackend) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val t = LocalUiStrings.current
+    var showMoreEngines by rememberSaveable(selected) {
+        mutableStateOf(selected != SttBackend.LOCAL_TINYASR)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        TinyAsrHeroEngineCard(
+            selected = selected == SttBackend.LOCAL_TINYASR,
+            recommendedLabel = t["Recommended"],
+            subtitle = t["Compact offline neural speech with built-in punctuation and custom glossary boost."],
+            matchSummary = tinyMatchSummary,
+            matchInstalled = tinyMatchInstalled,
+            onSelect = { onSelect(SttBackend.LOCAL_TINYASR) }
+        )
+
+        // Secondary collapsible drawer for Sherpa-ONNX, Android Built-in, and Remote Whisper
+        ExpressiveSegmentedCard(
+            position = SegmentedCardPosition.SINGLE,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            onClick = { showMoreEngines = !showMoreEngines }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = t["More engines"],
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = t["Sherpa-ONNX · Android Built-in · Remote Whisper"],
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (showMoreEngines) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            AnimatedVisibility(visible = showMoreEngines) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = AppSpacing.xs,
+                            end = AppSpacing.xs,
+                            bottom = AppSpacing.xs
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)
+                ) {
+                    CompactEngineOptionRow(
+                        title = t["On-Device Sherpa"],
+                        subtitle = sherpaMatchSummary
+                            ?: t["11 languages · Bilingual Chinese + English (~73–339 MB)"],
+                        icon = Icons.Default.GraphicEq,
+                        selected = selected == SttBackend.LOCAL_SHERPA,
+                        position = SegmentedCardPosition.TOP,
+                        onSelect = { onSelect(SttBackend.LOCAL_SHERPA) }
+                    )
+                    CompactEngineOptionRow(
+                        title = t["Android Built-in"],
+                        subtitle = t["Zero model download · Uses device microphone recognizer"],
+                        icon = Icons.Default.Mic,
+                        selected = selected == SttBackend.ANDROID_BUILT_IN,
+                        position = SegmentedCardPosition.MIDDLE,
+                        helperNote = if (audioSource == AudioSource.SYSTEM) t["Switches capture mode to Microphone"] else null,
+                        onSelect = { onSelect(SttBackend.ANDROID_BUILT_IN) }
+                    )
+                    CompactEngineOptionRow(
+                        title = t["Remote Whisper"],
+                        subtitle = t["Streams audio to your own self-hosted Whisper server"],
+                        icon = Icons.Default.CloudQueue,
+                        selected = selected == SttBackend.REMOTE_WHISPER,
+                        position = SegmentedCardPosition.BOTTOM,
+                        onSelect = { onSelect(SttBackend.REMOTE_WHISPER) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared Material 3 ModalBottomSheet for switching Speech Engine from Live or Settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SharedEnginePickerSheet(
+    selected: SttBackend,
+    audioSource: AudioSource,
+    tinyMatchSummary: String?,
+    tinyMatchInstalled: Boolean,
+    sherpaMatchSummary: String?,
+    onSelect: (SttBackend) -> Unit,
+    onOpenModels: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val t = LocalUiStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.md)
+                .padding(bottom = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
+                Text(
+                    text = t["Speech Engine"],
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = t["Switch engines anytime without losing downloaded language packs."],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            SpeechEngineSelectorSection(
+                selected = selected,
+                audioSource = audioSource,
+                tinyMatchSummary = tinyMatchSummary,
+                tinyMatchInstalled = tinyMatchInstalled,
+                sherpaMatchSummary = sherpaMatchSummary,
+                onSelect = onSelect
+            )
+
+            FilledTonalButton(
+                onClick = onOpenModels,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(AppSpacing.xs))
+                Text(t["Manage Speech Models"], style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -485,7 +807,6 @@ fun WavyDownloadProgressBar(
         val activeEndX = (size.width * animatedProgress).coerceIn(0f, size.width)
         val gapPx = 4.dp.toPx()
 
-        // Remaining calm straight track
         val trackStartX = (activeEndX + gapPx).coerceAtMost(size.width)
         if (trackStartX < size.width) {
             drawLine(
@@ -497,7 +818,6 @@ fun WavyDownloadProgressBar(
             )
         }
 
-        // Animated wavy active progress stroke
         if (activeEndX > 2f) {
             val amplitude = 2.6.dp.toPx()
             val wavelength = 20.dp.toPx()

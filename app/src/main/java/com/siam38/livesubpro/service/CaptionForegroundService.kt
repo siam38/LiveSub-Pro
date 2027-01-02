@@ -796,15 +796,18 @@ class CaptionForegroundService : Service() {
         speechEngine = null
 
         // Stop audio capture immediately, flush debounced history, and release native ASR
-        // engines strictly AFTER stopAndJoin() finishes, serialized by engineLifecycleMutex.
+        // engines strictly AFTER stopAndJoin() finishes on the application-lifetime scope
+        // (never workerScope, which onDestroy cancels immediately after stopSelf()).
         try { engineToStop?.stop() } catch (_: Throwable) {}
-        workerScope.launch {
-            runCatching { app.container.transcriptHistory.flush() }
-            engineLifecycleMutex.withLock {
-                try { engineToStop?.stopAndJoin() } catch (_: Throwable) {}
-                if (!captionSessionActive.get()) {
-                    runCatching { app.container.localSherpaClient.release() }
-                    runCatching { app.container.localTinyAsrClient.release() }
+        app.container.appScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { app.container.transcriptHistory.flush() }
+                engineLifecycleMutex.withLock {
+                    try { engineToStop?.stopAndJoin() } catch (_: Throwable) {}
+                    if (!captionSessionActive.get()) {
+                        runCatching { app.container.localSherpaClient.release() }
+                        runCatching { app.container.localTinyAsrClient.release() }
+                    }
                 }
             }
         }
@@ -845,7 +848,9 @@ class CaptionForegroundService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        try { teardownSession(errorMessage = null, preserveError = false) } catch (_: Throwable) {}
+        if (captionSessionActive.get() || speechEngine != null || overlayController != null) {
+            try { teardownSession(errorMessage = null, preserveError = false) } catch (_: Throwable) {}
+        }
         workerScope.cancel()
         serviceScope.cancel()
     }

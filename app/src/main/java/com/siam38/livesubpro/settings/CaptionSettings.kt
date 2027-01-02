@@ -17,7 +17,7 @@ data class CaptionSettings(
     val overlayMinimized: Boolean = false,
 
     val audioSource: AudioSource = AudioSource.SYSTEM,
-    val sttBackend: SttBackend = SttBackend.LOCAL_SHERPA,
+    val sttBackend: SttBackend = SttBackend.LOCAL_TINYASR,
     val translationBackend: TranslationBackend = TranslationBackend.ML_KIT,
     val sttBaseUrl: String = DEFAULT_STT_URL,
     val overlayWidthDp: Int = DEFAULT_OVERLAY_WIDTH_DP,

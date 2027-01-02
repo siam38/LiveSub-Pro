@@ -170,6 +170,7 @@ fun MainScreen(
                 else -> SettingsScreen(
                     uiState = uiState,
                     viewModel = viewModel,
+                    onOpenModels = { subRoute = SubRoute.MODELS },
                     onOpenUpdater = { subRoute = SubRoute.UPDATER },
                     onOpenTutorial = { subRoute = SubRoute.TUTORIAL }
                 )

@@ -19,9 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
@@ -55,11 +58,14 @@ import com.siam38.livesubpro.data.feedback.DiagnosticsHelper
 import com.siam38.livesubpro.data.feedback.GithubClient
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.settings.TranslationBackend
+import com.siam38.livesubpro.speech.TinyAsrModelCatalog
 import com.siam38.livesubpro.translation.MlKitLanguages
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
+import com.siam38.livesubpro.ui.components.ConnectedToggleGroup
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.SectionLabel
+import com.siam38.livesubpro.ui.components.SharedEnginePickerSheet
 import com.siam38.livesubpro.ui.components.StudioChoiceRow
 import com.siam38.livesubpro.ui.components.StudioDivider
 import com.siam38.livesubpro.ui.components.StudioGroup
@@ -67,6 +73,7 @@ import com.siam38.livesubpro.ui.components.StudioRow
 import com.siam38.livesubpro.ui.components.StudioSegmentedBar
 import com.siam38.livesubpro.ui.components.StudioSwitchRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.components.formatByteSize
 import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
 import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository
@@ -78,6 +85,7 @@ import java.util.Locale
 fun SettingsScreen(
     uiState: MainUiState,
     viewModel: MainViewModel,
+    onOpenModels: () -> Unit,
     onOpenUpdater: () -> Unit,
     onOpenTutorial: () -> Unit
 ) {
@@ -87,6 +95,7 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     val settings = uiState.settings
 
+    var showEnginePicker by remember { mutableStateOf(false) }
     var showUiLangPicker by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
@@ -98,6 +107,12 @@ fun SettingsScreen(
     LaunchedEffect(settings.sttBaseUrl) { sttUrlDraft = settings.sttBaseUrl }
     LaunchedEffect(settings.serverBaseUrl) { translateUrlDraft = settings.serverBaseUrl }
     LaunchedEffect(settings.libreTranslateApiKey) { apiKeyDraft = settings.libreTranslateApiKey }
+
+    val sourceLangName = remember(settings.sourceLanguageCode, uiState.availableSourceLanguages) {
+        uiState.availableSourceLanguages
+            .firstOrNull { it.code.equals(settings.sourceLanguageCode, ignoreCase = true) }?.name
+            ?: TinyAsrModelCatalog.displayNameForCode(settings.sourceLanguageCode)
+    }
 
     val isSystemUiLang = uiState.uiLanguageCode.equals(UiLocalizationRepository.SYSTEM_LANGUAGE_CODE, ignoreCase = true)
     val resolvedUiLangName = remember(uiState.resolvedUiLanguageCode) {
@@ -111,10 +126,25 @@ fun SettingsScreen(
         else -> t["Machine-translated interface"]
     }
 
+    val engineLabel = when (settings.sttBackend) {
+        SttBackend.LOCAL_TINYASR -> t["TinyASR"]
+        SttBackend.LOCAL_SHERPA -> t["On-Device Sherpa"]
+        SttBackend.ANDROID_BUILT_IN -> t["Android Built-in"]
+        SttBackend.REMOTE_WHISPER -> t["Remote Whisper"]
+    }
+    val engineSubtitle = when (settings.sttBackend) {
+        SttBackend.LOCAL_TINYASR -> uiState.tinyAsrActivePack?.displayName
+            ?: t.format("75+ offline languages · %s pack not installed yet", sourceLangName)
+        SttBackend.LOCAL_SHERPA -> uiState.sherpaActiveModel?.displayName
+            ?: t.format("11 offline languages · %s model not installed yet", sourceLangName)
+        SttBackend.ANDROID_BUILT_IN -> t["Uses Android's built-in microphone recognizer"]
+        SttBackend.REMOTE_WHISPER -> settings.sttBaseUrl
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTopBar(
             title = t["Settings"],
-            subtitle = t["Engine, translation, appearance & software updates"]
+            subtitle = t["Speech recognition, audio tuning, translation & appearance"]
         )
 
         Column(
@@ -124,107 +154,66 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Appearance & Interface Language
-            Column {
-                SectionLabel(t["Appearance"])
-                StudioGroup {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(
-                            text = t["App theme"],
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        StudioSegmentedBar(
-                            options = listOf(
-                                "system" to t["System"],
-                                "light" to t["Light"],
-                                "dark" to t["Dark"]
-                            ),
-                            selected = settings.appThemeMode,
-                            onSelect = { viewModel.updateAppThemeMode(it) }
-                        )
-                    }
-                    StudioDivider()
-                    StudioRow(
-                        title = t["Interface language"],
-                        subtitle = uiLangSubtitle,
-                        icon = Icons.Default.Translate,
-                        trailingText = uiLangTrailing,
-                        onClick = { showUiLangPicker = true }
-                    )
-                    if (uiState.uiLocalizationBusy) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            val stageLabel = when (uiState.uiLocalizationStage) {
-                                UiLocalizationStage.DOWNLOADING -> t["Downloading translation model…"]
-                                UiLocalizationStage.TRANSLATING -> if (uiState.uiLocalizationTotal > 0) {
-                                    t.format("Translating the interface… (%d/%d)", uiState.uiLocalizationTranslated, uiState.uiLocalizationTotal)
-                                } else t["Translating the interface…"]
-                            }
-                            Text(stageLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            if (uiState.uiLocalizationStage == UiLocalizationStage.TRANSLATING && uiState.uiLocalizationTotal > 0) {
-                                LinearProgressIndicator(
-                                    progress = { (uiState.uiLocalizationTranslated.toFloat() / uiState.uiLocalizationTotal).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
-                            }
-                        }
-                    } else if (!uiState.uiLocalizationError.isNullOrBlank()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = uiState.uiLocalizationError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.liveRed,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { viewModel.updateUiLanguage(uiState.uiLanguageCode) }) {
-                                Text(t["Retry"])
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Speech & Audio Tuning
+            // 1. Speech & Audio — Placed FIRST so users immediately see & understand ASR engine & audio controls
             Column {
                 SectionLabel(t["Speech & Audio"])
                 StudioGroup {
-                    StudioChoiceRow(
+                    StudioRow(
                         title = t["Speech Engine"],
-                        options = listOf(
-                            SttBackend.LOCAL_TINYASR to t["On-Device TinyASR"],
-                            SttBackend.LOCAL_SHERPA to t["On-Device Sherpa"],
-                            SttBackend.ANDROID_BUILT_IN to t["Android Built-in"],
-                            SttBackend.REMOTE_WHISPER to t["Remote Whisper"]
-                        ),
-                        selected = settings.sttBackend,
-                        onSelect = { viewModel.updateSttBackend(it) }
+                        subtitle = engineSubtitle,
+                        icon = if (settings.sttBackend == SttBackend.LOCAL_TINYASR) Icons.Default.AutoAwesome else Icons.Default.GraphicEq,
+                        trailingText = engineLabel,
+                        onClick = { showEnginePicker = true }
                     )
+                    if (settings.sttBackend.isOnDevice) {
+                        StudioDivider(indentStart = true)
+                        StudioRow(
+                            title = t["Speech Models"],
+                            subtitle = t.format(
+                                "%d installed · %s stored offline",
+                                uiState.installedModelCount,
+                                formatByteSize(uiState.installedModelsBytes)
+                            ),
+                            icon = Icons.Default.Download,
+                            onClick = onOpenModels
+                        )
+                    }
+
                     if (settings.sttBackend == SttBackend.LOCAL_TINYASR) {
                         StudioDivider()
                         StudioSwitchRow(
-                            title = t["Low-CPU continuous mode"],
-                            subtitle = t["Recommended for long videos — reduces thermal load while keeping live captions smooth"],
+                            title = t["Battery & heat saver (Low-CPU)"],
+                            subtitle = t["Recommended for long movies and streams — keeps phone cool while captions stay smooth"],
                             checked = settings.tinyAsrLowCpu,
                             onCheckedChange = { viewModel.updateTinyAsrLowCpu(it) }
                         )
                         StudioDivider()
-                        StudioChoiceRow(
-                            title = t["Beam search accuracy"],
-                            options = listOf(
-                                1 to t["Fast (Greedy)"],
-                                2 to t["Balanced (Beam 2)"],
-                                4 to t["Accurate (Beam 4)"]
-                            ),
-                            selected = settings.tinyAsrBeamWidth.let { if (it == 1 || it == 2 || it == 4) it else 2 },
-                            onSelect = { viewModel.updateTinyAsrBeamWidth(it) }
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = t["Caption accuracy"],
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            ConnectedToggleGroup(
+                                options = listOf(
+                                    Triple(1, t["Fast"], "Beam 1"),
+                                    Triple(2, t["Balanced"], "Beam 2"),
+                                    Triple(4, t["Best"], "Beam 4")
+                                ),
+                                selected = settings.tinyAsrBeamWidth.let { if (it == 1 || it == 2 || it == 4) it else 2 },
+                                onSelect = { viewModel.updateTinyAsrBeamWidth(it) }
+                            )
+                            Text(
+                                text = t["Balanced fits most phones. Choose Best for tricky accents or noisy dialogue; Fast uses the least battery."],
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     } else if (settings.sttBackend == SttBackend.LOCAL_SHERPA) {
                         StudioDivider()
                         StudioChoiceRow(
@@ -246,6 +235,7 @@ fun SettingsScreen(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                         )
                     }
+
                     StudioDivider()
                     StudioSwitchRow(
                         title = t["Adaptive gain (AGC)"],
@@ -294,7 +284,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Translation Engine
+            // 2. Translation Engine — Paired right after Speech Recognition
             Column {
                 SectionLabel(t["Translation Engine"])
                 StudioGroup {
@@ -375,6 +365,73 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.readyGreen
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Appearance & Interface Language
+            Column {
+                SectionLabel(t["Appearance"])
+                StudioGroup {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            text = t["App theme"],
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        StudioSegmentedBar(
+                            options = listOf(
+                                "system" to t["System"],
+                                "light" to t["Light"],
+                                "dark" to t["Dark"]
+                            ),
+                            selected = settings.appThemeMode,
+                            onSelect = { viewModel.updateAppThemeMode(it) }
+                        )
+                    }
+                    StudioDivider()
+                    StudioRow(
+                        title = t["Interface language"],
+                        subtitle = uiLangSubtitle,
+                        icon = Icons.Default.Translate,
+                        trailingText = uiLangTrailing,
+                        onClick = { showUiLangPicker = true }
+                    )
+                    if (uiState.uiLocalizationBusy) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            val stageLabel = when (uiState.uiLocalizationStage) {
+                                UiLocalizationStage.DOWNLOADING -> t["Downloading translation model…"]
+                                UiLocalizationStage.TRANSLATING -> if (uiState.uiLocalizationTotal > 0) {
+                                    t.format("Translating the interface… (%d/%d)", uiState.uiLocalizationTranslated, uiState.uiLocalizationTotal)
+                                } else t["Translating the interface…"]
+                            }
+                            Text(stageLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            if (uiState.uiLocalizationStage == UiLocalizationStage.TRANSLATING && uiState.uiLocalizationTotal > 0) {
+                                LinearProgressIndicator(
+                                    progress = { (uiState.uiLocalizationTranslated.toFloat() / uiState.uiLocalizationTotal).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
+                            }
+                        }
+                    } else if (!uiState.uiLocalizationError.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = uiState.uiLocalizationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.liveRed,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { viewModel.updateUiLanguage(uiState.uiLanguageCode) }) {
+                                Text(t["Retry"])
                             }
                         }
                     }
@@ -488,6 +545,35 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showEnginePicker) {
+        val tinySummary = uiState.tinyAsrNeededPack?.let {
+            if (uiState.tinyAsrActivePack != null) {
+                t.format("%s pack installed", sourceLangName)
+            } else {
+                t.format("%s pack ready to download · ~%d MB", sourceLangName, it.downloadSizeMb)
+            }
+        }
+        val sherpaSummary = uiState.sherpaNeededModel?.let {
+            t.format("%s · ~%d MB (Bilingual & streaming)", it.displayName, it.totalSizeMb)
+        }
+        SharedEnginePickerSheet(
+            selected = settings.sttBackend,
+            audioSource = settings.audioSource,
+            tinyMatchSummary = tinySummary,
+            tinyMatchInstalled = uiState.tinyAsrActivePack != null,
+            sherpaMatchSummary = sherpaSummary,
+            onSelect = {
+                viewModel.updateSttBackend(it)
+                showEnginePicker = false
+            },
+            onOpenModels = {
+                showEnginePicker = false
+                onOpenModels()
+            },
+            onDismiss = { showEnginePicker = false }
+        )
     }
 
     if (showUiLangPicker) {

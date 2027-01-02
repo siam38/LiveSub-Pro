@@ -6,6 +6,63 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Reference-counted owner for a native `tinyasr_models*` pointer.
+ *
+ * Guarantees `tinyasr_free()` is NEVER invoked while any [TinyAsrStreamingSession] still
+ * holds a native `tinyasr_session*` derived from this model — eliminating native use-after-free
+ * crashes even if service teardown cancels coroutines mid-decode.
+ */
+internal class ManagedTinyAsrModel(
+    val nativePtr: Long,
+    private val freeFn: (Long) -> Unit = { ptr ->
+        if (ptr != 0L && TinyAsrNative.isAvailable) {
+            TinyAsrNative.nativeFreeModel(ptr)
+        }
+    }
+) {
+    private val activeSessions = AtomicInteger(0)
+    private val freeRequested = AtomicBoolean(false)
+    private val freed = AtomicBoolean(false)
+
+    val isFreed: Boolean get() = freed.get()
+
+    fun tryAcquireSession(): Boolean {
+        if (freeRequested.get() || freed.get()) return false
+        activeSessions.incrementAndGet()
+        if (freeRequested.get() || freed.get()) {
+            releaseSession()
+            return false
+        }
+        return true
+    }
+
+    fun releaseSession() {
+        if (activeSessions.decrementAndGet() <= 0 && freeRequested.get()) {
+            freeNowIfUnreferenced()
+        }
+    }
+
+    fun requestFree() {
+        freeRequested.set(true)
+        if (activeSessions.get() <= 0) {
+            freeNowIfUnreferenced()
+        }
+    }
+
+    private fun freeNowIfUnreferenced() {
+        if (activeSessions.get() <= 0 && freed.compareAndSet(false, true)) {
+            try {
+                freeFn(nativePtr)
+            } catch (t: Throwable) {
+                Log.w("ManagedTinyAsrModel", "Failed to free TinyASR model handle", t)
+            }
+        }
+    }
+}
 
 /**
  * Streaming on-device recognition client powered by Telegram's TinyASR v11 (`libtinyasr_jni.so`).
@@ -14,11 +71,13 @@ import kotlinx.coroutines.withContext
  * - Streams `.tzf` weights one tensor at a time via `tinyasr_load_file` (~100–120 MB RAM).
  * - Pins the audio capture thread to big CPU cores via `nativePinToBigCores()` to prevent
  *   big.LITTLE cluster stalls.
+ * - Reference-counts active sessions against the native model handle so teardown can never
+ *   trigger use-after-free crashes.
  * - Feeds optional user glossary phrases into TinyASR's Aho-Corasick beam-search context biasing.
  */
 class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingSttClient {
 
-    @Volatile private var nativeModelPtr: Long = 0L
+    @Volatile private var managedModel: ManagedTinyAsrModel? = null
     @Volatile private var loadedPackId: String? = null
     @Volatile var lowCpuMode: Boolean = true
     @Volatile var beamWidth: Int = 2
@@ -38,11 +97,11 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
         val effectiveRate = sampleRate.coerceAtLeast(8_000)
 
         return modelMutex.withLock {
-            val modelPtr = ensureModelLoadedLocked(pack)
-            if (modelPtr == 0L) return@withLock null
+            val model = ensureModelLoadedLocked(pack) ?: return@withLock null
+            if (!model.tryAcquireSession()) return@withLock null
             try {
                 TinyAsrStreamingSession(
-                    modelPtr = modelPtr,
+                    managedModel = model,
                     sessionLang = sessionLang,
                     sampleRate = effectiveRate,
                     beamWidth = beamWidth.coerceIn(1, 4),
@@ -52,8 +111,10 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
                     contextPhrases = contextPhrases
                 )
             } catch (ce: CancellationException) {
+                model.releaseSession()
                 throw ce
             } catch (t: Throwable) {
+                model.releaseSession()
                 Log.w(TAG, "openSession failed for TinyASR pack=${pack.id} lang=$sessionLang", t)
                 null
             }
@@ -61,8 +122,9 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
     }
 
     /**
-     * Releases the native `tinyasr_models*` handle when captioning stops so native RAM is
-     * reclaimed while idle. Callers MUST stop/close active sessions first.
+     * Requests release of the native `tinyasr_models*` handle when captioning stops so native
+     * RAM is reclaimed while idle. Actual native deallocation waits safely until any open
+     * [TinyAsrStreamingSession] finishes closing.
      */
     suspend fun release() {
         modelMutex.withLock {
@@ -71,21 +133,16 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
     }
 
     private fun releaseLocked() {
-        val ptr = nativeModelPtr
-        nativeModelPtr = 0L
+        val existing = managedModel
+        managedModel = null
         loadedPackId = null
-        if (ptr != 0L && TinyAsrNative.isAvailable) {
-            try {
-                TinyAsrNative.nativeFreeModel(ptr)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to free TinyASR model handle", t)
-            }
-        }
+        existing?.requestFree()
     }
 
-    private suspend fun ensureModelLoadedLocked(pack: TinyAsrPack): Long {
-        if (nativeModelPtr != 0L && loadedPackId == pack.id) {
-            return nativeModelPtr
+    private suspend fun ensureModelLoadedLocked(pack: TinyAsrPack): ManagedTinyAsrModel? {
+        val existing = managedModel
+        if (existing != null && !existing.isFreed && loadedPackId == pack.id) {
+            return existing
         }
         return withContext(Dispatchers.IO) {
             try {
@@ -93,30 +150,31 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
                 val vadFile = store.vadFile()
                 if (!asrFile.exists() || !vadFile.exists()) {
                     Log.w(TAG, "Missing TinyASR model or VAD file for pack=${pack.id}")
-                    return@withContext 0L
+                    return@withContext null
                 }
                 releaseLocked()
                 val errOut = arrayOfNulls<String>(1)
                 val ptr = TinyAsrNative.nativeLoadFile(asrFile.absolutePath, vadFile.absolutePath, errOut)
                 if (ptr == 0L) {
                     Log.w(TAG, "nativeLoadFile failed for ${pack.id}: ${errOut[0]}")
-                    return@withContext 0L
+                    return@withContext null
                 }
                 val bigCores = runCatching { TinyAsrNative.nativePinToBigCores() }.getOrDefault(0)
                 val threads = (if (bigCores > 0) bigCores else fallbackThreadCount()).coerceIn(1, 4)
                 TinyAsrNative.nativeSetThreads(ptr, threads)
-                nativeModelPtr = ptr
+                val created = ManagedTinyAsrModel(ptr)
+                managedModel = created
                 loadedPackId = pack.id
                 Log.i(
                     TAG,
                     "Loaded TinyASR pack '${pack.id}' (v${TinyAsrNative.nativeVersion()}, threads=$threads, bigCores=$bigCores)"
                 )
-                ptr
+                created
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to load TinyASR pack ${pack.id}", t)
-                0L
+                null
             }
         }
     }
@@ -132,13 +190,11 @@ class LocalTinyAsrSttClient(private val store: TinyAsrModelStore) : StreamingStt
 }
 
 /**
- * Live streaming TinyASR session owned exclusively by [StreamingSttEngine]'s capture coroutine.
- *
- * Uses [AudioPreprocessor] to convert 16 kHz PCM16 chunks into conditioned `[-1.0, 1.0]` floats,
- * feeds them to `tinyasr_session_push`, and parses multi-event JSON output via [TinyAsrEventParser].
+ * Live streaming TinyASR session owned exclusively by [StreamingSttEngine]'s capture coroutine,
+ * with explicit locking and model ref-counting so `close()` and `release()` can never race.
  */
 class TinyAsrStreamingSession internal constructor(
-    private val modelPtr: Long,
+    private val managedModel: ManagedTinyAsrModel,
     private val sessionLang: String,
     private val sampleRate: Int = 16_000,
     private val beamWidth: Int = 2,
@@ -148,6 +204,7 @@ class TinyAsrStreamingSession internal constructor(
     private val contextPhrases: List<String> = emptyList()
 ) : StreamingSttSession {
 
+    private val sessionLock = Any()
     private var sessionPtr: Long = createNativeSession()
     private val audioPreprocessor = AudioPreprocessor(
         enableDcBlocker = enableDcBlocker,
@@ -165,7 +222,7 @@ class TinyAsrStreamingSession internal constructor(
     private fun createNativeSession(): Long {
         val errOut = arrayOfNulls<String>(1)
         val ptr = TinyAsrNative.nativeSessionNew(
-            modelPtr = modelPtr,
+            modelPtr = managedModel.nativePtr,
             lang = sessionLang,
             beam = beamWidth,
             lowCpu = lowCpu,
@@ -222,11 +279,11 @@ class TinyAsrStreamingSession internal constructor(
         return feedEvents(reusableShorts, count)
     }
 
-    override fun feedEvents(pcm: ShortArray, count: Int): List<SttFeedResult> {
+    override fun feedEvents(pcm: ShortArray, count: Int): List<SttFeedResult> = synchronized(sessionLock) {
         if (closed || sessionPtr == 0L) return emptyList()
         val n = count.coerceIn(0, pcm.size)
         if (n <= 0) return emptyList()
-        return try {
+        try {
             if (!pinnedCaptureThread) {
                 pinnedCaptureThread = true
                 runCatching { TinyAsrNative.nativePinToBigCores() }
@@ -235,7 +292,8 @@ class TinyAsrStreamingSession internal constructor(
                 reusableFloats = FloatArray(n)
             }
             audioPreprocessor.processPcm16Into(pcm, n, reusableFloats)
-            val json = TinyAsrNative.nativeSessionPush(sessionPtr, reusableFloats, n)
+            val jsonBytes = TinyAsrNative.nativeSessionPush(sessionPtr, reusableFloats, n)
+            val json = jsonBytes?.toString(Charsets.UTF_8)
             TinyAsrEventParser.parsePushEvents(json)
         } catch (t: Throwable) {
             Log.w(TAG, "TinyASR feedEvents failed", t)
@@ -244,26 +302,29 @@ class TinyAsrStreamingSession internal constructor(
     }
 
     override fun resetStream() {
-        if (closed) return
-        try {
-            val old = sessionPtr
-            sessionPtr = 0L
-            if (old != 0L) {
-                TinyAsrNative.nativeSessionFree(old)
+        synchronized(sessionLock) {
+            if (closed) return
+            try {
+                val old = sessionPtr
+                sessionPtr = 0L
+                if (old != 0L) {
+                    TinyAsrNative.nativeSessionFree(old)
+                }
+                audioPreprocessor.reset()
+                sessionPtr = createNativeSession()
+            } catch (t: Throwable) {
+                Log.w(TAG, "TinyASR resetStream failed", t)
             }
-            audioPreprocessor.reset()
-            sessionPtr = createNativeSession()
-        } catch (t: Throwable) {
-            Log.w(TAG, "TinyASR resetStream failed", t)
         }
     }
 
     override fun finish(): String = finishEvents().joinToString(" ").trim()
 
-    override fun finishEvents(): List<String> {
+    override fun finishEvents(): List<String> = synchronized(sessionLock) {
         if (closed || sessionPtr == 0L) return emptyList()
-        return try {
-            val json = TinyAsrNative.nativeSessionFinish(sessionPtr)
+        try {
+            val jsonBytes = TinyAsrNative.nativeSessionFinish(sessionPtr)
+            val json = jsonBytes?.toString(Charsets.UTF_8)
             TinyAsrEventParser.parseFinishEvents(json)
         } catch (t: Throwable) {
             Log.w(TAG, "TinyASR finishEvents failed", t)
@@ -272,14 +333,19 @@ class TinyAsrStreamingSession internal constructor(
     }
 
     override fun close() {
-        if (closed) return
-        closed = true
-        val ptr = sessionPtr
-        sessionPtr = 0L
-        if (ptr != 0L) {
+        synchronized(sessionLock) {
+            if (closed) return
+            closed = true
+            val ptr = sessionPtr
+            sessionPtr = 0L
             try {
-                TinyAsrNative.nativeSessionFree(ptr)
-            } catch (_: Throwable) {}
+                if (ptr != 0L) {
+                    TinyAsrNative.nativeSessionFree(ptr)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                managedModel.releaseSession()
+            }
         }
     }
 

@@ -71,10 +71,10 @@ object TinyAsrNative {
         sessionPtr: Long,
         pcm: FloatArray,
         count: Int
-    ): String?
+    ): ByteArray?
 
     @JvmStatic
-    external fun nativeSessionFinish(sessionPtr: Long): String?
+    external fun nativeSessionFinish(sessionPtr: Long): ByteArray?
 
     @JvmStatic
     external fun nativeSessionFree(sessionPtr: Long)

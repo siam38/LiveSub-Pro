@@ -11,6 +11,6 @@ enum class SttBackend(val label: String) {
 
     companion object {
         fun fromName(name: String): SttBackend =
-            entries.firstOrNull { it.name == name } ?: LOCAL_SHERPA
+            entries.firstOrNull { it.name == name } ?: LOCAL_TINYASR
     }
 }

@@ -70,4 +70,28 @@ class TinyAsrCoexistenceTest {
         assertNotNull(MlKitTranslationRepository.resolveMlKitLang("hi-Deva"))
         assertNotNull(MlKitTranslationRepository.resolveMlKitLang("bn"))
     }
+
+    @Test
+    fun managedTinyAsrModel_defersNativeFreeUntilActiveSessionCloses() {
+        var freeCalls = 0
+        val model = com.siam38.livesubpro.speech.ManagedTinyAsrModel(nativePtr = 42L) {
+            freeCalls += 1
+        }
+        assertTrue(model.tryAcquireSession())
+
+        // Teardown requests free while capture session is still closing
+        model.requestFree()
+        assertEquals("Native model must NOT be freed while a session is still open", 0, freeCalls)
+        assertFalse(model.isFreed)
+        assertFalse("New sessions must be rejected once free is requested", model.tryAcquireSession())
+
+        // Session finishes and closes -> now native free fires exactly once
+        model.releaseSession()
+        assertEquals(1, freeCalls)
+        assertTrue(model.isFreed)
+
+        // Repeated free calls must be no-ops
+        model.requestFree()
+        assertEquals(1, freeCalls)
+    }
 }

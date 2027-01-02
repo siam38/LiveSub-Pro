@@ -271,7 +271,23 @@ Java_com_siam38_livesubpro_speech_TinyAsrNative_nativeSessionSetContext(
     if (caption != NULL) (*env)->ReleaseStringUTFChars(env, j_caption, caption);
 }
 
-JNIEXPORT jstring JNICALL
+static jbyteArray cstr_to_jbytearray(JNIEnv *env, const char *utf8) {
+    if (utf8 == NULL || utf8[0] == '\0') {
+        return NULL;
+    }
+    size_t len = strlen(utf8);
+    if (len == 0) {
+        return NULL;
+    }
+    jbyteArray arr = (*env)->NewByteArray(env, (jsize)len);
+    if (arr == NULL) {
+        return NULL;
+    }
+    (*env)->SetByteArrayRegion(env, arr, 0, (jsize)len, (const jbyte *)utf8);
+    return arr;
+}
+
+JNIEXPORT jbyteArray JNICALL
 Java_com_siam38_livesubpro_speech_TinyAsrNative_nativeSessionPush(
     JNIEnv *env,
     jclass clazz,
@@ -302,13 +318,10 @@ Java_com_siam38_livesubpro_speech_TinyAsrNative_nativeSessionPush(
 
     (*env)->ReleaseFloatArrayElements(env, j_pcm, pcm, JNI_ABORT);
 
-    if (json == NULL || json[0] == '\0') {
-        return NULL;
-    }
-    return (*env)->NewStringUTF(env, json);
+    return cstr_to_jbytearray(env, json);
 }
 
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
 Java_com_siam38_livesubpro_speech_TinyAsrNative_nativeSessionFinish(
     JNIEnv *env,
     jclass clazz,
@@ -319,10 +332,7 @@ Java_com_siam38_livesubpro_speech_TinyAsrNative_nativeSessionFinish(
         return NULL;
     }
     const char *json = tinyasr_session_finish((tinyasr_session *)(uintptr_t)session_ptr);
-    if (json == NULL || json[0] == '\0') {
-        return NULL;
-    }
-    return (*env)->NewStringUTF(env, json);
+    return cstr_to_jbytearray(env, json);
 }
 
 JNIEXPORT void JNICALL

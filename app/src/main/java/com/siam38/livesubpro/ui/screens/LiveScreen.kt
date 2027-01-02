@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -42,16 +41,13 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,10 +68,8 @@ import com.siam38.livesubpro.speech.SherpaModelCatalog
 import com.siam38.livesubpro.speech.TinyAsrModelCatalog
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
-import com.siam38.livesubpro.ui.components.EngineChoiceCard
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.SectionLabel
-import com.siam38.livesubpro.ui.components.SegmentedCardPosition
 import com.siam38.livesubpro.ui.components.StudioDivider
 import com.siam38.livesubpro.ui.components.StudioGroup
 import com.siam38.livesubpro.ui.components.StudioRow
@@ -85,7 +79,6 @@ import com.siam38.livesubpro.ui.components.StudioSwitchRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
 import com.siam38.livesubpro.ui.components.WavyDownloadProgressBar
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
-import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
 
@@ -652,7 +645,7 @@ fun LiveScreen(
                 Spacer(Modifier.height(10.dp))
                 StudioGroup {
                     val engineLabel = when (settings.sttBackend) {
-                        SttBackend.LOCAL_TINYASR -> t["On-Device TinyASR"]
+                        SttBackend.LOCAL_TINYASR -> t["TinyASR"]
                         SttBackend.LOCAL_SHERPA -> t["On-Device Sherpa"]
                         SttBackend.ANDROID_BUILT_IN -> t["Android Built-in"]
                         SttBackend.REMOTE_WHISPER -> t["Remote Whisper"]
@@ -782,9 +775,22 @@ fun LiveScreen(
     }
 
     if (showEnginePicker) {
-        EnginePickerSheet(
+        val tinySummary = neededTinyPack?.let {
+            if (uiState.tinyAsrActivePack != null) {
+                t.format("%s pack installed", sourceLangName)
+            } else {
+                t.format("%s pack ready to download · ~%d MB", sourceLangName, it.downloadSizeMb)
+            }
+        }
+        val sherpaSummary = neededSherpaModel?.let {
+            t.format("%s · ~%d MB (Bilingual & streaming)", it.displayName, it.totalSizeMb)
+        }
+        com.siam38.livesubpro.ui.components.SharedEnginePickerSheet(
             selected = settings.sttBackend,
             audioSource = settings.audioSource,
+            tinyMatchSummary = tinySummary,
+            tinyMatchInstalled = uiState.tinyAsrActivePack != null,
+            sherpaMatchSummary = sherpaSummary,
             onSelect = {
                 viewModel.updateSttBackend(it)
                 showEnginePicker = false
@@ -803,105 +809,6 @@ fun LiveScreen(
             onOpenAppInfo = { viewModel.openAppInfoSettings(context) },
             onDismiss = { showRestrictedHelp = false }
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EnginePickerSheet(
-    selected: SttBackend,
-    audioSource: AudioSource,
-    onSelect: (SttBackend) -> Unit,
-    onOpenModels: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val t = LocalUiStrings.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppSpacing.md)
-                .padding(bottom = AppSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = t["Speech Engine"],
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = t["Both offline engines coexist — switch anytime without losing downloaded packs."],
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)) {
-                EngineChoiceCard(
-                    title = t["On-Device TinyASR"],
-                    subtitle = t["Telegram's ultra-compact neural ASR with native punctuation and smart glossary biasing."],
-                    icon = Icons.Default.AutoAwesome,
-                    highlights = listOf(t["75+ languages"], t["~30–39 MB / pack"], t["System Audio & Mic"]),
-                    recommendedBadge = t["Recommended"],
-                    selected = selected == SttBackend.LOCAL_TINYASR,
-                    position = SegmentedCardPosition.TOP,
-                    onSelect = { onSelect(SttBackend.LOCAL_TINYASR) }
-                )
-                EngineChoiceCard(
-                    title = t["On-Device Sherpa"],
-                    subtitle = t["Fast streaming neural ASR · Works fully offline with System Audio & Mic"],
-                    icon = Icons.Default.GraphicEq,
-                    highlights = listOf(t["11 core languages"], t["~73–339 MB / pack"], t["Bilingual ZH+EN"]),
-                    selected = selected == SttBackend.LOCAL_SHERPA,
-                    position = SegmentedCardPosition.MIDDLE,
-                    onSelect = { onSelect(SttBackend.LOCAL_SHERPA) }
-                )
-                EngineChoiceCard(
-                    title = t["Android Built-in"],
-                    subtitle = t["Uses Android's built-in speech recognizer (switches audio source to Microphone)"],
-                    icon = Icons.Default.Mic,
-                    highlights = listOf(t["Zero model download"], t["Microphone"]),
-                    statusNote = if (audioSource == AudioSource.SYSTEM) t["Switches capture mode to Microphone"] else null,
-                    selected = selected == SttBackend.ANDROID_BUILT_IN,
-                    position = SegmentedCardPosition.MIDDLE,
-                    onSelect = { onSelect(SttBackend.ANDROID_BUILT_IN) }
-                )
-                EngineChoiceCard(
-                    title = t["Remote Whisper"],
-                    subtitle = t["Streams captured audio to your own self-hosted Whisper HTTP endpoint"],
-                    icon = Icons.Default.CloudQueue,
-                    highlights = listOf(t["Self-hosted server"], t["System Audio & Mic"]),
-                    selected = selected == SttBackend.REMOTE_WHISPER,
-                    position = SegmentedCardPosition.BOTTOM,
-                    onSelect = { onSelect(SttBackend.REMOTE_WHISPER) }
-                )
-            }
-
-            FilledTonalButton(
-                onClick = onOpenModels,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(AppSpacing.xs))
-                Text(t["Manage Speech Models"], style = MaterialTheme.typography.labelLarge)
-            }
-        }
     }
 }
 

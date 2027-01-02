@@ -71,8 +71,8 @@ class CaptionSettingsTest {
     }
 
     @Test
-    fun defaults_sttBackend_isLocalSherpa() {
-        assertEquals(SttBackend.LOCAL_SHERPA, CaptionSettings().sttBackend)
+    fun defaults_sttBackend_isLocalTinyAsr() {
+        assertEquals(SttBackend.LOCAL_TINYASR, CaptionSettings().sttBackend)
     }
 
     @Test

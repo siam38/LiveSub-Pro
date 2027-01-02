@@ -1,7 +1,6 @@
 package com.siam38.livesubpro.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -32,13 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -49,8 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,13 +77,13 @@ import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.speech.SherpaModelCatalog
 import com.siam38.livesubpro.speech.TinyAsrModelCatalog
 import com.siam38.livesubpro.ui.components.ConnectedToggleGroup
-import com.siam38.livesubpro.ui.components.EngineChoiceCard
 import com.siam38.livesubpro.ui.components.ExpressiveSectionHeading
 import com.siam38.livesubpro.ui.components.ExpressiveSegmentedCard
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
 import com.siam38.livesubpro.ui.components.MultiThemePreviews
 import com.siam38.livesubpro.ui.components.RestrictedSettingsGuideCard
 import com.siam38.livesubpro.ui.components.SegmentedCardPosition
+import com.siam38.livesubpro.ui.components.SpeechEngineSelectorSection
 import com.siam38.livesubpro.ui.components.TonalPill
 import com.siam38.livesubpro.ui.components.WavyDownloadProgressBar
 import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
@@ -175,7 +166,6 @@ internal fun OnboardingScreenContent(
     var showUiLangPicker by remember { mutableStateOf(false) }
     var showSourcePicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
-    var showOtherEngines by rememberSaveable { mutableStateOf(false) }
     var swapRotationTarget by remember { mutableFloatStateOf(0f) }
     val swapRotation by animateFloatAsState(
         targetValue = swapRotationTarget,
@@ -282,28 +272,28 @@ internal fun OnboardingScreenContent(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(20.dp))
                                     .background(Brush.radialGradient(haloColors)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.ic_brand_mark),
                                     contentDescription = t["LiveSub Pro"],
-                                    modifier = Modifier.size(56.dp)
+                                    modifier = Modifier.size(48.dp)
                                 )
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
                                     text = t["LiveSub Pro"],
-                                    style = MaterialTheme.typography.headlineLarge,
+                                    style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }
                                 )
                                 Text(
                                     text = t["Real-time on-device live captions and translation over any video, stream, or call — fully private with zero analytics."],
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -508,163 +498,52 @@ internal fun OnboardingScreenContent(
                         }
 
                         1 -> {
-                            // Dedicated friendly first-launch Speech Engine selector
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
-                                    text = t["Choose Speech Engine"],
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    text = t["Speech Engine"],
+                                    style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }
                                 )
                                 Text(
-                                    text = t["Both offline engines coexist on your phone — pick your favorite now and switch anytime in Speech Models."],
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = t["Fast, private offline speech recognition — switch engines anytime."],
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            // Smart language match hint
-                            val smartMatchNote = when {
-                                tinyPackForSource != null && sherpaModelForSource == null ->
-                                    t.format(
-                                        "TinyASR supports %s offline (~%d MB). Sherpa-ONNX does not have an offline pack for %s.",
-                                        sourceName,
-                                        tinyPackForSource.downloadSizeMb,
-                                        sourceName
-                                    )
-                                settings.sourceLanguageCode.equals("zh", ignoreCase = true) ->
-                                    t["Tip: TinyASR gives a lightweight 37 MB Mandarin pack; Sherpa-ONNX also offers a bilingual Chinese+English code-switching model."]
-                                else -> null
-                            }
-                            if (smartMatchNote != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = smartMatchNote,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(AppSpacing.md)
-                                    )
+                            val tinyMatchText = tinyPackForSource?.let { pack ->
+                                if (uiState.tinyAsrActivePack != null) {
+                                    t.format("%s pack installed", sourceName)
+                                } else {
+                                    t.format("%s pack ready to download · ~%d MB", sourceName, pack.downloadSizeMb)
                                 }
                             }
+                            val sherpaMatchText = sherpaModelForSource?.let { model ->
+                                t.format("11 languages · %s (~%d MB)", model.displayName, model.totalSizeMb)
+                            } ?: t["11 languages · Bilingual Chinese + English (~73–339 MB)"]
 
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)) {
-                                EngineChoiceCard(
-                                    title = t["On-Device TinyASR"],
-                                    subtitle = t["Telegram's ultra-compact neural ASR with native punctuation and smart glossary biasing."],
-                                    icon = Icons.Default.AutoAwesome,
-                                    highlights = listOf(
-                                        t["75+ languages"],
-                                        t["~30–39 MB / pack"],
-                                        t["System Audio & Mic"]
-                                    ),
-                                    recommendedBadge = t["Recommended"],
-                                    statusNote = tinyPackForSource?.let {
-                                        t.format("Match for %s: %s (~%d MB)", sourceName, it.displayName, it.downloadSizeMb)
-                                    },
-                                    selected = settings.sttBackend == SttBackend.LOCAL_TINYASR,
-                                    position = SegmentedCardPosition.TOP,
-                                    onSelect = { onSelectBackend(SttBackend.LOCAL_TINYASR) }
-                                )
-
-                                EngineChoiceCard(
-                                    title = t["On-Device Sherpa"],
-                                    subtitle = t["Classic Zipformer & Paraformer streaming engine with bilingual Chinese + English code-switching."],
-                                    icon = Icons.Default.GraphicEq,
-                                    highlights = listOf(
-                                        t["11 core languages"],
-                                        t["~73–339 MB / pack"],
-                                        t["Bilingual ZH+EN"]
-                                    ),
-                                    statusNote = sherpaModelForSource?.let {
-                                        t.format("Match for %s: %s (~%d MB)", sourceName, it.displayName, it.totalSizeMb)
-                                    },
-                                    selected = settings.sttBackend == SttBackend.LOCAL_SHERPA,
-                                    position = SegmentedCardPosition.BOTTOM,
-                                    onSelect = { onSelectBackend(SttBackend.LOCAL_SHERPA) }
-                                )
-                            }
-
-                            // Collapsible zero-download / remote options
-                            ExpressiveSegmentedCard(
-                                position = SegmentedCardPosition.SINGLE,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                onClick = { showOtherEngines = !showOtherEngines }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
-                                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CloudQueue,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(Modifier.width(AppSpacing.sm))
-                                    Text(
-                                        text = t["Other options (Android Built-in / Remote Whisper)"],
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        imageVector = if (showOtherEngines) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                AnimatedVisibility(visible = showOtherEngines) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(
-                                                start = AppSpacing.sm,
-                                                end = AppSpacing.sm,
-                                                bottom = AppSpacing.sm
-                                            ),
-                                        verticalArrangement = Arrangement.spacedBy(AppSpacing.segmentedGap)
-                                    ) {
-                                        EngineChoiceCard(
-                                            title = t["Android Built-in"],
-                                            subtitle = t["Uses Android's built-in speech recognizer (switches audio source to Microphone)"],
-                                            icon = Icons.Default.Mic,
-                                            highlights = listOf(t["Zero model download"], t["Microphone"]),
-                                            selected = settings.sttBackend == SttBackend.ANDROID_BUILT_IN,
-                                            position = SegmentedCardPosition.TOP,
-                                            onSelect = { onSelectBackend(SttBackend.ANDROID_BUILT_IN) }
-                                        )
-                                        EngineChoiceCard(
-                                            title = t["Remote Whisper"],
-                                            subtitle = t["Streams captured audio to your own self-hosted Whisper HTTP endpoint"],
-                                            icon = Icons.Default.CloudQueue,
-                                            highlights = listOf(t["Self-hosted server"], t["System Audio & Mic"]),
-                                            selected = settings.sttBackend == SttBackend.REMOTE_WHISPER,
-                                            position = SegmentedCardPosition.BOTTOM,
-                                            onSelect = { onSelectBackend(SttBackend.REMOTE_WHISPER) }
-                                        )
-                                    }
-                                }
-                            }
+                            SpeechEngineSelectorSection(
+                                selected = settings.sttBackend,
+                                audioSource = settings.audioSource,
+                                tinyMatchSummary = tinyMatchText,
+                                tinyMatchInstalled = uiState.tinyAsrActivePack != null,
+                                sherpaMatchSummary = sherpaMatchText,
+                                onSelect = onSelectBackend
+                            )
                         }
 
                         2 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
                                     text = t["Permissions"],
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }
                                 )
                                 Text(
                                     text = t["Android requires two permissions to capture audio and float broadcast subtitles over other apps."],
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -702,10 +581,10 @@ internal fun OnboardingScreenContent(
 
                         else -> {
                             // Step 3: Download the recommended offline model pack for the chosen engine + language
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
                                     text = t["Offline Speech Model"],
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }
                                 )
@@ -714,7 +593,7 @@ internal fun OnboardingScreenContent(
                                         "Download the %s neural model once to transcribe completely offline, or skip and download later from Tools.",
                                         sourceName
                                     ),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -726,7 +605,7 @@ internal fun OnboardingScreenContent(
                                     val isInstalled = uiState.tinyAsrActivePack != null
                                     if (pack != null) {
                                         OnboardingPackDownloadCard(
-                                            engineBadge = t["On-Device TinyASR"],
+                                            engineBadge = t["TinyASR"],
                                             packName = pack.displayName,
                                             packDescription = pack.description,
                                             sizeText = if (uiState.tinyAsrVadInstalled) {
