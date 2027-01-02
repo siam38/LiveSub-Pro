@@ -49,7 +49,8 @@ class StreamingSttEngine(
     private val scope: CoroutineScope,
     private val onResult: (SpeechResult) -> Unit,
     private val onError: (String?) -> Unit = {},
-    private val ownsProjection: Boolean = true
+    private val ownsProjection: Boolean = true,
+    private val onAudioLevel: (Float) -> Unit = {}
 ) : SpeechEngine {
 
     private val statusMutable = MutableStateFlow(RecognitionStatus.IDLE)
@@ -292,7 +293,10 @@ class StreamingSttEngine(
                 }
 
                 if (!running) break
-                if (paused) continue
+                if (paused) {
+                    onAudioLevel(0f)
+                    continue
+                }
 
                 if (read <= 0) {
                     if (read < 0) {
@@ -307,6 +311,8 @@ class StreamingSttEngine(
 
                 val events = localSession.feedEvents(shortBuffer, read)
                 val conditionedRms = localSession.lastConditionedRms
+                val normalizedLevel = maxOf(conditionedRms / 0.16f, avgAbs / 2400f).coerceIn(0f, 1f)
+                onAudioLevel(normalizedLevel)
                 val hasAnyText = events.any { it.text.isNotBlank() }
                 val isSilent = isSilentRaw && conditionedRms < CONDITIONED_SILENCE_RMS && !hasAnyText
 

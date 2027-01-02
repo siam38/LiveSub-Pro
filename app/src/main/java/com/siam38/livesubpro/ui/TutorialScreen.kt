@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -104,7 +105,7 @@ fun TutorialScreen(
                 GuideStep(
                     number = "01",
                     title = t["Download a Speech Model"],
-                    body = t["Open Tools → Speech Models and download the language you listen to. Models run fully offline via Sherpa-ONNX."]
+                    body = t["Open Tools → Speech Models and download the language you listen to. Models run fully offline via TinyASR (75+ languages) or Sherpa-ONNX."]
                 )
                 StudioDivider()
                 GuideStep(
@@ -126,7 +127,7 @@ fun TutorialScreen(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp).navigationBarsPadding())
         }
     }
 }

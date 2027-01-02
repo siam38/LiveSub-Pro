@@ -84,4 +84,41 @@ class CaptionSettingsTest {
         assertEquals(original.textSizeSp, modified.textSizeSp)
         assertEquals(original.audioSource, modified.audioSource)
     }
+
+    @Test
+    fun defaults_themePaletteAndAmoled_areSafe() {
+        val s = CaptionSettings()
+        assertEquals("cobalt", s.appAccentTheme)
+        assertFalse(s.amoledDark)
+        assertEquals(
+            com.siam38.livesubpro.ui.theme.AppAccentTheme.AMBER,
+            com.siam38.livesubpro.ui.theme.AppAccentTheme.fromId("amber")
+        )
+        assertEquals(
+            com.siam38.livesubpro.ui.theme.AppAccentTheme.COBALT,
+            com.siam38.livesubpro.ui.theme.AppAccentTheme.fromId("unknown_theme")
+        )
+    }
+
+    @Test
+    fun resolveColorScheme_amoledDark_usesPureBlackCanvas() {
+        val scheme = com.siam38.livesubpro.ui.theme.resolveColorScheme(
+            accent = com.siam38.livesubpro.ui.theme.AppAccentTheme.AMBER,
+            darkTheme = true,
+            amoledDark = true
+        )
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), scheme.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFA043), scheme.primary)
+    }
+
+    @Test
+    fun runtimeStore_audioLevel_clampsCleanlyWithoutTouchingRuntimeState() {
+        val store = com.siam38.livesubpro.service.CaptionRuntimeStore()
+        val before = store.state.value
+        store.updateAudioLevel(1.8f)
+        assertEquals(1.0f, store.audioLevel.value)
+        store.updateAudioLevel(-0.4f)
+        assertEquals(0.0f, store.audioLevel.value)
+        assertEquals(before, store.state.value)
+    }
 }

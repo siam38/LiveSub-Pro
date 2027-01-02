@@ -1,26 +1,33 @@
 package com.siam38.livesubpro.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,17 +37,23 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,13 +63,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.animateDpAsState
 import com.siam38.livesubpro.settings.Language
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
+import com.siam38.livesubpro.ui.theme.AppMotion
+import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
+
+/**
+ * Bottom clearance provided by [com.siam38.livesubpro.ui.MainScreen] so scrollable screens
+ * glide cleanly beneath the floating pill NavigationDock without clipping their final card.
+ */
+val LocalBottomDockPadding = compositionLocalOf<Dp> { 24.dp }
 
 @Composable
 fun StudioTopBar(
@@ -66,7 +94,6 @@ fun StudioTopBar(
     leading: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit = {}
 ) {
-    val palette = LocalStudioPalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -76,71 +103,108 @@ fun StudioTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 58.dp)
-                .padding(horizontal = if (onBack != null) 8.dp else 20.dp, vertical = 8.dp),
+                .heightIn(min = 64.dp)
+                .padding(
+                    start = if (onBack != null) AppSpacing.sm else AppSpacing.md,
+                    end = AppSpacing.md,
+                    top = AppSpacing.sm,
+                    bottom = AppSpacing.xs
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(AppSpacing.minTouchTarget)
+                        .elasticPress(interaction, pressedScale = 0.90f)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onBack
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = LocalUiStrings.current["Back"],
-                        tint = MaterialTheme.colorScheme.onBackground
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(AppSpacing.sm))
             } else if (leading != null) {
                 leading()
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(AppSpacing.sm))
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            actions()
+            Spacer(Modifier.width(AppSpacing.xs))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xxs)
+            ) {
+                actions()
+            }
         }
-        HorizontalDivider(thickness = 1.dp, color = palette.hairline)
     }
 }
 
+/**
+ * Sentence-case section heading with TalkBack heading semantics (never iOS ALL-CAPS).
+ */
 @Composable
 fun SectionLabel(
     text: String,
     modifier: Modifier = Modifier
 ) {
     Text(
-        text = text.uppercase(Locale.getDefault()),
-        style = MaterialTheme.typography.labelSmall,
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)
+        modifier = modifier
+            .padding(start = AppSpacing.xxs, top = AppSpacing.xxs, bottom = AppSpacing.xs)
+            .semantics { heading() }
     )
 }
 
+/**
+ * Sculptural FlClash-inspired bento container card (24dp corners, tonal surfaceContainerLow,
+ * zero noisy gray hairline border).
+ */
 @Composable
 fun StudioGroup(
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = LocalStudioPalette.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, palette.hairline),
+        shape = RoundedCornerShape(24.dp),
+        color = containerColor,
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
@@ -150,9 +214,12 @@ fun StudioGroup(
 @Composable
 fun StudioDivider(indentStart: Boolean = false) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = if (indentStart) 56.dp else 16.dp),
+        modifier = Modifier.padding(
+            start = if (indentStart) 68.dp else AppSpacing.md,
+            end = AppSpacing.md
+        ),
         thickness = 1.dp,
-        color = LocalStudioPalette.current.hairline
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }
 
@@ -165,47 +232,59 @@ fun StudioRow(
     trailingText: String? = null,
     badgeText: String? = null,
     badgeColor: Color = MaterialTheme.colorScheme.primary,
-    showChevron: Boolean = true,
+    showChevron: Boolean = false,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
-    val palette = LocalStudioPalette.current
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .then(
-                if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier
+                if (onClick != null && enabled) {
+                    Modifier
+                        .elasticPress(interaction, pressedScale = 0.985f)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = androidx.compose.material3.ripple(),
+                            role = Role.Button,
+                            onClick = onClick
+                        )
+                } else Modifier
             )
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(palette.surfaceSubtle),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    modifier = Modifier.size(18.dp)
+                    tint = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(AppSpacing.sm))
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -216,42 +295,37 @@ fun StudioRow(
             }
         }
         if (!badgeText.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(badgeColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = badgeColor,
-                    maxLines = 1
-                )
-            }
+            Spacer(Modifier.width(AppSpacing.xs))
+            TonalPill(
+                text = badgeText,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = badgeColor
+            )
         }
         if (!trailingText.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
+            Spacer(Modifier.width(AppSpacing.xs))
+            TonalPill(
                 text = trailingText,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
             )
         }
         if (showChevron && onClick != null) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(AppSpacing.xxs))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
+/**
+ * Accessible single-focus TalkBack switch row: lifts `Role.Switch` toggleable onto the entire
+ * row (`minHeight = 56.dp`) with haptic tick, passing `onCheckedChange = null` to child `Switch`.
+ */
 @Composable
 fun StudioSwitchRow(
     title: String,
@@ -260,21 +334,33 @@ fun StudioSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (enabled) Modifier.clickable { onCheckedChange(!checked) } else Modifier)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = { next ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(next)
+                }
+            )
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                style = MaterialTheme.typography.titleSmall,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -282,28 +368,41 @@ fun StudioSwitchRow(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(AppSpacing.sm))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled
         )
     }
 }
 
+/**
+ * Smooth tick-free Material 3 slider with haptic integer detents and tabular pill readout
+ * (eliminates noisy multi-dot tick tracks while giving tactile feedback on every step).
+ */
 @Composable
 fun StudioSliderRow(
     title: String,
     valueLabel: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int = 0,
+    @Suppress("UNUSED_PARAMETER") steps: Int = 0,
     onValueChange: (Float) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    var lastHapticLabel by remember { mutableStateOf(valueLabel) }
+    LaunchedEffect(valueLabel) {
+        if (valueLabel != lastHapticLabel) {
+            lastHapticLabel = valueLabel
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -312,24 +411,27 @@ fun StudioSliderRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
+            TonalPill(
                 text = valueLabel,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.primary
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary
             )
         }
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps
+            valueRange = valueRange
         )
     }
 }
 
+/**
+ * FlClash-inspired smooth sliding pill segmented bar with spring indicator physics,
+ * 48dp touch height, and `secondaryContainer` accent discipline.
+ */
 @Composable
 fun <T> StudioSegmentedBar(
     options: List<Pair<T, String>>,
@@ -337,45 +439,83 @@ fun <T> StudioSegmentedBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalStudioPalette.current
-    Row(
+    if (options.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.surfaceSubtle)
-            .border(1.dp, palette.hairline, RoundedCornerShape(12.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp)
     ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(1.dp, palette.hairline, RoundedCornerShape(9.dp))
-                        else Modifier
-                    )
-                    .clickable { onSelect(value) }
-                    .padding(vertical = 9.dp, horizontal = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        val segmentWidth = maxWidth / options.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = AppMotion.spatialSpring(),
+            label = "segmentedPillOffset"
+        )
+
+        // Smooth spring-gliding active pill
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selected
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = AppMotion.effectsSpring(),
+                    label = "segmentedTextColor"
                 )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp))
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(value)
+                                }
+                            }
+                        )
+                        .padding(horizontal = AppSpacing.xs),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Wrapping tonal choice chips using `FlowRow` + `secondaryContainer` (zero off-screen
+ * horizontal clipping, respects the 1-accent budget, and gives tactile elastic feedback).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> StudioChoiceRow(
     title: String,
@@ -383,45 +523,76 @@ fun <T> StudioChoiceRow(
     selected: T,
     onSelect: (T) -> Unit
 ) {
-    val palette = LocalStudioPalette.current
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
             options.forEach { (value, label) ->
                 val isSelected = value == selected
-                Box(
+                val interaction = remember { MutableInteractionSource() }
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    animationSpec = AppMotion.effectsSpring(),
+                    label = "choiceBg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = AppMotion.effectsSpring(),
+                    label = "choiceFg"
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = bg,
+                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else palette.surfaceSubtle
+                        .defaultMinSize(minHeight = 40.dp)
+                        .elasticPress(interaction, pressedScale = 0.95f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = interaction,
+                            indication = androidx.compose.material3.ripple(),
+                            role = Role.RadioButton,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(value)
+                                }
+                            }
                         )
-                        .then(
-                            if (!isSelected) Modifier.border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
-                            else Modifier
-                        )
-                        .clickable { onSelect(value) }
-                        .padding(horizontal = 13.dp, vertical = 8.dp)
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = fg,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -433,19 +604,20 @@ fun StudioStatusPill(
     label: String,
     dotColor: Color,
     containerColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+        modifier = modifier
+            .clip(CircleShape)
             .background(containerColor)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = AppSpacing.sm, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(8.dp)
                 .clip(CircleShape)
                 .background(dotColor)
         )
@@ -458,6 +630,10 @@ fun StudioStatusPill(
     }
 }
 
+/**
+ * Ergonomic Material 3 ModalBottomSheet language picker replacing legacy AlertDialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LanguagePickerDialog(
     title: String,
@@ -469,6 +645,7 @@ fun LanguagePickerDialog(
     onDismiss: () -> Unit
 ) {
     val t = LocalUiStrings.current
+    val palette = LocalStudioPalette.current
     val resolvedBadgeLabel = badgeLabel ?: t["Installed"]
     var query by remember { mutableStateOf("") }
     val filtered = remember(languages, query) {
@@ -479,116 +656,120 @@ fun LanguagePickerDialog(
                 it.code.lowercase(Locale.getDefault()).contains(q)
         }
     }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(t["Search"]) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.md)
+                .padding(bottom = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(t["Search"]) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
-                    } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (filtered.isEmpty()) {
+                Text(
+                    text = t.format("No languages match \"%s\".", query),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = AppSpacing.lg)
                 )
-                Spacer(Modifier.height(10.dp))
-                if (filtered.isEmpty()) {
-                    Text(
-                        text = t.format("No languages match \"%s\".", query),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 20.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                    ) {
-                        items(filtered, key = { it.code }) { lang ->
-                            val isSelected = lang.code.equals(selectedCode, ignoreCase = true)
-                            val isBadged = lang.code.lowercase() in installedBadgeCodes
-                            val codeLabel = if (lang.code.equals("system", ignoreCase = true)) {
-                                t["System"].uppercase(Locale.getDefault())
-                            } else {
-                                lang.code.uppercase(Locale.US)
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)
+                ) {
+                    items(filtered, key = { it.code }) { lang ->
+                        val isSelected = lang.code.equals(selectedCode, ignoreCase = true)
+                        val isBadged = lang.code.lowercase() in installedBadgeCodes
+                        val codeLabel = if (lang.code.equals("system", ignoreCase = true)) {
+                            t["System"]
+                        } else {
+                            lang.code.uppercase(Locale.US)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    onSelect(lang.code)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lang.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = codeLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable {
-                                        onSelect(lang.code)
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = lang.name,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = codeLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (isBadged) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(LocalStudioPalette.current.readyGreenContainer)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = resolvedBadgeLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = LocalStudioPalette.current.readyGreen
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            if (isBadged) {
+                                TonalPill(
+                                    text = resolvedBadgeLabel,
+                                    containerColor = palette.readyGreenContainer,
+                                    contentColor = palette.readyGreen
+                                )
+                                Spacer(Modifier.width(AppSpacing.xs))
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(t["Close"])
-            }
         }
-    )
+    }
 }
 
 fun formatByteSize(bytes: Long): String {
@@ -627,19 +808,18 @@ fun RestrictedSettingsGuideCard(
     val palette = LocalStudioPalette.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = palette.cautionAmberContainer,
-        border = BorderStroke(1.dp, palette.cautionAmber.copy(alpha = 0.38f))
+        shape = RoundedCornerShape(24.dp),
+        color = palette.cautionAmberContainer
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             Text(
                 text = t["Overlay toggle greyed out? (Android 13+ Restricted Settings)"],
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -654,18 +834,19 @@ fun RestrictedSettingsGuideCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, palette.hairline),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .weight(1f)
+                        .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable(onClick = onOpenAppInfo)
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -678,14 +859,16 @@ fun RestrictedSettingsGuideCard(
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .weight(1f)
+                        .defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable(onClick = onOpenOverlaySettings)
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -706,7 +889,7 @@ fun RestrictedSettingsGuideCard(
 private fun RestrictedStepRow(num: String, text: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
         verticalAlignment = Alignment.Top
     ) {
         Text(
@@ -737,7 +920,7 @@ fun RestrictedSettingsHelpDialog(
         onDismissRequest = onDismiss,
         title = { Text(t["Unlock Restricted Settings"], style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 Text(
                     text = t["Android 13+ locks \"Display over other apps\" for sideloaded APKs until you allow restricted settings once:"],
                     style = MaterialTheme.typography.bodySmall,
@@ -772,4 +955,3 @@ fun RestrictedSettingsHelpDialog(
         }
     )
 }
-

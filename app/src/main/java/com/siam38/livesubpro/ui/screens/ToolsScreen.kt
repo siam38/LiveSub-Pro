@@ -1,28 +1,36 @@
 package com.siam38.livesubpro.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,20 +48,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.siam38.livesubpro.data.CaptionProfile
 import com.siam38.livesubpro.data.GlossaryEntry
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
+import com.siam38.livesubpro.ui.components.ExpressiveCookieShape
+import com.siam38.livesubpro.ui.components.LocalBottomDockPadding
 import com.siam38.livesubpro.ui.components.SectionLabel
 import com.siam38.livesubpro.ui.components.StudioDivider
 import com.siam38.livesubpro.ui.components.StudioGroup
-import com.siam38.livesubpro.ui.components.StudioRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.components.elasticPress
 import com.siam38.livesubpro.ui.components.formatByteSize
+import com.siam38.livesubpro.ui.components.staggeredEntrance
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
-import com.siam38.livesubpro.ui.theme.LocalStudioPalette
+import com.siam38.livesubpro.ui.theme.AppSpacing
 import kotlinx.coroutines.launch
 
 @Composable
@@ -64,8 +81,10 @@ fun ToolsScreen(
     onOpenHistory: () -> Unit
 ) {
     val t = LocalUiStrings.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val bottomDockPadding = LocalBottomDockPadding.current
 
     var profiles by remember { mutableStateOf<List<CaptionProfile>>(emptyList()) }
     var glossary by remember { mutableStateOf<List<GlossaryEntry>>(emptyList()) }
@@ -83,186 +102,219 @@ fun ToolsScreen(
             subtitle = t["Speech models, presets, custom glossary & transcripts"]
         )
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Core Workspaces
-            Column {
-                SectionLabel(t["Offline Assets & Archive"])
-                StudioGroup {
-                    StudioRow(
-                        title = t["Speech Models"],
-                        subtitle = t.format(
-                            "%d installed · %s on device",
-                            uiState.installedModelCount,
-                            formatByteSize(uiState.installedModelsBytes)
-                        ),
-                        icon = Icons.Default.Download,
-                        onClick = onOpenModels
-                    )
-                    StudioDivider(indentStart = true)
-                    StudioRow(
-                        title = t["Transcript History"],
-                        subtitle = t["Search, copy, or export transcripts as SRT, TXT, or JSON"],
-                        icon = Icons.Default.History,
-                        onClick = onOpenHistory
-                    )
-                }
-            }
-
-            // Saved Presets
-            Column {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
+                // FlClash-inspired 2-column Bento Quick Workspaces
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredEntrance(0),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
-                    SectionLabel(t["Saved Presets"])
-                    TextButton(onClick = { showAddPreset = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(t["Save current"])
-                    }
+                    ToolsBentoTile(
+                        title = t["Speech Models"],
+                        metric = t.format("%d installed", uiState.installedModelCount),
+                        subtitle = formatByteSize(uiState.installedModelsBytes),
+                        icon = Icons.Default.Download,
+                        accentBadge = true,
+                        onClick = onOpenModels,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolsBentoTile(
+                        title = t["Transcript History"],
+                        metric = "SRT · TXT",
+                        subtitle = t["Search & export"],
+                        icon = Icons.Default.History,
+                        accentBadge = false,
+                        onClick = onOpenHistory,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                StudioGroup {
-                    if (profiles.isEmpty()) {
-                        Text(
-                            text = t["Save your favorite language pair and subtitle size as a 1-tap preset."],
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                // Saved Presets
+                Column(modifier = Modifier.staggeredEntrance(1)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel(t["Saved Presets"])
+                        TextButton(
+                            onClick = { showAddPreset = true },
+                            modifier = Modifier.defaultMinSize(minHeight = AppSpacing.minTouchTarget)
                         ) {
-                            profiles.forEach { profile ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = LocalStudioPalette.current.surfaceSubtle,
-                                    border = BorderStroke(1.dp, LocalStudioPalette.current.hairline),
-                                    modifier = Modifier.clickable { viewModel.applyProfile(profile) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text(
-                                                text = profile.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = if (profile.translationEnabled && !profile.sourceLanguage.equals(profile.targetLanguage, ignoreCase = true)) {
-                                                    "${profile.sourceLanguage.uppercase()} → ${profile.targetLanguage.uppercase()} · ${profile.textSizeSp.toInt()}sp"
-                                                } else {
-                                                    "${profile.sourceLanguage.uppercase()} (${t["Direct"]}) · ${profile.textSizeSp.toInt()}sp"
-                                                },
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(Modifier.width(4.dp))
-                                        IconButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    viewModel.container.captionProfiles.delete(profile.id)
-                                                    profiles = viewModel.container.captionProfiles.list()
-                                                }
-                                            },
-                                            modifier = Modifier.size(26.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = t["Delete"],
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(AppSpacing.xxs))
+                            Text(t["Save current"])
                         }
                     }
-                }
-            }
-
-            // Custom Glossary
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionLabel(t["Custom Glossary"])
-                    TextButton(onClick = { showAddGlossary = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(t["Add term"])
-                    }
-                }
-                StudioGroup {
-                    if (glossary.isEmpty()) {
-                        Text(
-                            text = t["Fix proper nouns, character names, or technical jargon automatically before and after translation."],
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        glossary.forEachIndexed { idx, entry ->
-                            if (idx > 0) StudioDivider()
+                    StudioGroup {
+                        if (profiles.isEmpty()) {
+                            ToolsExpressiveEmptyState(
+                                icon = Icons.Default.BookmarkBorder,
+                                title = t["No saved presets yet"],
+                                body = t["Save your favorite language pair and subtitle size as a 1-tap preset."],
+                                actionLabel = t["Save current"],
+                                onAction = { showAddPreset = true }
+                            )
+                        } else {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${entry.phrase}  →  ${entry.replacement}",
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (entry.caseSensitive) {
-                                        Text(
-                                            text = t["Case-sensitive"],
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            viewModel.container.glossary.delete(entry.id)
-                                            glossary = viewModel.container.glossary.list()
+                                profiles.forEach { profile ->
+                                    val interaction = remember { MutableInteractionSource() }
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier
+                                            .elasticPress(interaction, 0.96f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable(
+                                                interactionSource = interaction,
+                                                indication = androidx.compose.material3.ripple(),
+                                                role = Role.Button
+                                            ) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.applyProfile(profile)
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                start = AppSpacing.sm,
+                                                end = AppSpacing.xxs,
+                                                top = AppSpacing.xs,
+                                                bottom = AppSpacing.xs
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = profile.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = if (profile.translationEnabled && !profile.sourceLanguage.equals(profile.targetLanguage, ignoreCase = true)) {
+                                                        "${profile.sourceLanguage.uppercase()} → ${profile.targetLanguage.uppercase()} · ${profile.textSizeSp.toInt()}sp"
+                                                    } else {
+                                                        "${profile.sourceLanguage.uppercase()} (${t["Direct"]}) · ${profile.textSizeSp.toInt()}sp"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        viewModel.container.captionProfiles.delete(profile.id)
+                                                        profiles = viewModel.container.captionProfiles.list()
+                                                    }
+                                                },
+                                                modifier = Modifier.size(AppSpacing.minTouchTarget)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = t["Delete"],
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = t["Delete"],
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
-                                    )
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                // Custom Glossary (also powers TinyASR neural context biasing!)
+                Column(modifier = Modifier.staggeredEntrance(2)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel(t["Custom Glossary"])
+                        TextButton(
+                            onClick = { showAddGlossary = true },
+                            modifier = Modifier.defaultMinSize(minHeight = AppSpacing.minTouchTarget)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(AppSpacing.xxs))
+                            Text(t["Add term"])
+                        }
+                    }
+                    StudioGroup {
+                        if (glossary.isEmpty()) {
+                            ToolsExpressiveEmptyState(
+                                icon = Icons.Default.Spellcheck,
+                                title = t["Boost names & terminology"],
+                                body = t["Fix proper nouns, character names, or technical jargon automatically before and after translation."],
+                                actionLabel = t["Add term"],
+                                onAction = { showAddGlossary = true }
+                            )
+                        } else {
+                            glossary.forEachIndexed { idx, entry ->
+                                if (idx > 0) StudioDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .padding(start = AppSpacing.md, end = AppSpacing.xs, top = AppSpacing.xs, bottom = AppSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${entry.phrase}  →  ${entry.replacement}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (entry.caseSensitive) {
+                                            Text(
+                                                text = t["Case-sensitive"],
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                viewModel.container.glossary.delete(entry.id)
+                                                glossary = viewModel.container.glossary.list()
+                                            }
+                                        },
+                                        modifier = Modifier.size(AppSpacing.minTouchTarget)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = t["Delete"],
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(bottomDockPadding))
+            }
         }
     }
 
@@ -278,7 +330,7 @@ fun ToolsScreen(
             onDismissRequest = { showAddPreset = false },
             title = { Text(t["Save Preset"]) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     Text(
                         text = t.format("Saves %s, %dsp.", modeSummary, sNow.textSizeSp.toInt()),
                         style = MaterialTheme.typography.bodySmall,
@@ -332,7 +384,7 @@ fun ToolsScreen(
             onDismissRequest = { showAddGlossary = false },
             title = { Text(t["Add Glossary Term"]) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     OutlinedTextField(
                         value = phrase,
                         onValueChange = { phrase = it },
@@ -379,5 +431,137 @@ fun ToolsScreen(
                 TextButton(onClick = { showAddGlossary = false }) { Text(t["Cancel"]) }
             }
         )
+    }
+}
+
+@Composable
+private fun ToolsBentoTile(
+    title: String,
+    metric: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentBadge: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .elasticPress(interaction, 0.96f)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                role = Role.Button,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(ExpressiveCookieShape(lobes = 8, morphProgress = 1f, amplitude = 0.07f))
+                    .background(
+                        if (accentBadge) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (accentBadge) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = metric,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolsExpressiveEmptyState(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(AppSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(ExpressiveCookieShape(lobes = 7, morphProgress = 1f, amplitude = 0.075f))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(
+                onClick = onAction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }

@@ -1,45 +1,83 @@
 package com.siam38.livesubpro.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.siam38.livesubpro.compatibility.CompatibilityTier
+import com.siam38.livesubpro.ui.components.LocalBottomDockPadding
+import com.siam38.livesubpro.ui.components.elasticPress
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
 import com.siam38.livesubpro.ui.screens.LiveScreen
 import com.siam38.livesubpro.ui.screens.ModelManagerScreen
@@ -47,9 +85,16 @@ import com.siam38.livesubpro.ui.screens.OverlayStudioScreen
 import com.siam38.livesubpro.ui.screens.SettingsScreen
 import com.siam38.livesubpro.ui.screens.ToolsScreen
 import com.siam38.livesubpro.ui.screens.UpdateScreen
-import com.siam38.livesubpro.ui.theme.LocalStudioPalette
+import com.siam38.livesubpro.ui.theme.AppMotion
+import com.siam38.livesubpro.ui.theme.AppSpacing
 
 private enum class SubRoute { NONE, MODELS, UPDATER, TUTORIAL }
+
+private data class NavTabSpec(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
 
 @Composable
 fun MainScreen(
@@ -66,8 +111,8 @@ fun MainScreen(
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val t = LocalUiStrings.current
-    val palette = LocalStudioPalette.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
 
     var localSelectedTab by rememberSaveable { mutableIntStateOf(0) }
     val activeTab = selectedTab ?: localSelectedTab
@@ -104,124 +149,171 @@ fun MainScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Sub-screen full-bleed routes (with native BackHandler inside each screen)
-    when (subRoute) {
-        SubRoute.MODELS -> {
-            ModelManagerScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                onBack = { subRoute = SubRoute.NONE }
-            )
-            return
-        }
-        SubRoute.UPDATER -> {
-            UpdateScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                onBack = { subRoute = SubRoute.NONE }
-            )
-            return
-        }
-        SubRoute.TUTORIAL -> {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            TutorialScreen(
-                deviceSpecs = uiState.deviceSpecs,
-                onBack = { subRoute = SubRoute.NONE },
-                onOpenOverlaySettings = onOpenOverlaySettings,
-                onOpenAppInfo = { viewModel.openAppInfoSettings(ctx) }
-            )
-            return
-        }
-        SubRoute.NONE -> Unit
-    }
-
-    val tabs: List<Pair<String, ImageVector>> = listOf(
-        t["Live"] to Icons.Default.GraphicEq,
-        t["Overlay"] to Icons.Default.Subtitles,
-        t["Tools"] to Icons.Default.Build,
-        t["Settings"] to Icons.Default.Settings
+    val tabs = listOf(
+        NavTabSpec(t["Live"], Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
+        NavTabSpec(t["Overlay"], Icons.Filled.Subtitles, Icons.Outlined.Subtitles),
+        NavTabSpec(t["Tools"], Icons.Filled.Build, Icons.Outlined.Build),
+        NavTabSpec(t["Settings"], Icons.Filled.Settings, Icons.Outlined.Settings)
     )
     val hasUpdateBadge = uiState.visibleUpdate != null
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (activeTab) {
-                0 -> LiveScreen(
+    // Smooth spring depth transition between Main tabs shell and full-bleed sub-routes
+    AnimatedContent(
+        targetState = subRoute,
+        transitionSpec = {
+            if (targetState != SubRoute.NONE) {
+                (slideInHorizontally(AppMotion.spatialSpring()) { it / 5 } +
+                    fadeIn(AppMotion.effectsSpring()) +
+                    scaleIn(initialScale = 0.98f, animationSpec = AppMotion.spatialSpring())) togetherWith
+                    (slideOutHorizontally(AppMotion.snappySpatial()) { -it / 10 } +
+                        fadeOut(AppMotion.effectsSpring()))
+            } else {
+                (slideInHorizontally(AppMotion.spatialSpring()) { -it / 10 } +
+                    fadeIn(AppMotion.effectsSpring())) togetherWith
+                    (slideOutHorizontally(AppMotion.snappySpatial()) { it / 5 } +
+                        fadeOut(AppMotion.effectsSpring()))
+            }
+        },
+        label = "subRouteTransition",
+        modifier = modifier.fillMaxSize()
+    ) { route ->
+        when (route) {
+            SubRoute.MODELS -> {
+                ModelManagerScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onRequestAudioPermission = onRequestAudioPermission,
-                    onOpenOverlaySettings = onOpenOverlaySettings,
-                    onStart = onStart,
-                    onStop = onStop,
-                    onOpenHistory = onHistory,
-                    onOpenModels = { subRoute = SubRoute.MODELS },
-                    onOpenUpdater = { subRoute = SubRoute.UPDATER }
-                )
-                1 -> OverlayStudioScreen(
-                    uiState = uiState,
-                    viewModel = viewModel
-                )
-                2 -> ToolsScreen(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    onOpenModels = { subRoute = SubRoute.MODELS },
-                    onOpenHistory = onHistory
-                )
-                else -> SettingsScreen(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    onOpenModels = { subRoute = SubRoute.MODELS },
-                    onOpenUpdater = { subRoute = SubRoute.UPDATER },
-                    onOpenTutorial = { subRoute = SubRoute.TUTORIAL }
+                    onBack = { subRoute = SubRoute.NONE }
                 )
             }
-        }
+            SubRoute.UPDATER -> {
+                UpdateScreen(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onBack = { subRoute = SubRoute.NONE }
+                )
+            }
+            SubRoute.TUTORIAL -> {
+                TutorialScreen(
+                    deviceSpecs = uiState.deviceSpecs,
+                    onBack = { subRoute = SubRoute.NONE },
+                    onOpenOverlaySettings = onOpenOverlaySettings,
+                    onOpenAppInfo = { viewModel.openAppInfoSettings(context) }
+                )
+            }
+            SubRoute.NONE -> {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useSideRail = maxWidth >= 600.dp
+                    val expandedRail = maxWidth >= 860.dp
 
-        HorizontalDivider(thickness = 1.dp, color = palette.hairline)
-        NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp
-        ) {
-            tabs.forEachIndexed { index, (label, icon) ->
-                val selected = activeTab == index
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { setActiveTab(index) },
-                    icon = {
-                        Box {
-                            Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(22.dp))
-                            if (index == 3 && hasUpdateBadge) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
+                    val tabContent: @Composable (Modifier) -> Unit = { contentMod ->
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = {
+                                val forward = targetState >= initialState
+                                val shift = if (forward) 32 else -32
+                                (slideInHorizontally(AppMotion.spatialSpring()) { shift } +
+                                    fadeIn(AppMotion.effectsSpring())) togetherWith
+                                    (slideOutHorizontally(AppMotion.snappySpatial()) { -shift / 2 } +
+                                        fadeOut(AppMotion.effectsSpring()))
+                            },
+                            label = "mainTabCrossfade",
+                            modifier = contentMod
+                        ) { tabIndex ->
+                            when (tabIndex) {
+                                0 -> LiveScreen(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    onRequestAudioPermission = onRequestAudioPermission,
+                                    onOpenOverlaySettings = onOpenOverlaySettings,
+                                    onStart = onStart,
+                                    onStop = onStop,
+                                    onOpenHistory = onHistory,
+                                    onOpenModels = { subRoute = SubRoute.MODELS },
+                                    onOpenUpdater = { subRoute = SubRoute.UPDATER }
+                                )
+                                1 -> OverlayStudioScreen(
+                                    uiState = uiState,
+                                    viewModel = viewModel
+                                )
+                                2 -> ToolsScreen(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    onOpenModels = { subRoute = SubRoute.MODELS },
+                                    onOpenHistory = onHistory
+                                )
+                                else -> SettingsScreen(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    onOpenModels = { subRoute = SubRoute.MODELS },
+                                    onOpenUpdater = { subRoute = SubRoute.UPDATER },
+                                    onOpenTutorial = { subRoute = SubRoute.TUTORIAL }
                                 )
                             }
                         }
-                    },
-                    label = {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                )
+                    }
+
+                    if (useSideRail) {
+                        // FlClash-inspired left side rail for landscape phones, foldables & tablets
+                        CompositionLocalProvider(LocalBottomDockPadding provides 24.dp) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                            ) {
+                                FlClashSideRail(
+                                    tabs = tabs,
+                                    selectedIndex = activeTab,
+                                    expanded = expandedRail,
+                                    hasUpdateBadge = hasUpdateBadge,
+                                    onSelect = setActiveTab
+                                )
+                                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    tabContent(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    } else {
+                        // Compact phone shell with FlClash-inspired floating pill NavigationDock
+                        CompositionLocalProvider(LocalBottomDockPadding provides 104.dp) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                tabContent(Modifier.fillMaxSize())
+
+                                // Soft bottom gradient scrim so scrolling cards blend cleanly behind the floating pill
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(104.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                                                    MaterialTheme.colorScheme.background
+                                                )
+                                            )
+                                        )
+                                )
+
+                                FloatingNavigationDock(
+                                    tabs = tabs,
+                                    selectedIndex = activeTab,
+                                    hasUpdateBadge = hasUpdateBadge,
+                                    onSelect = setActiveTab,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     // Unified compatibility gate for unsupported hardware (first launch only)
-    val context = androidx.compose.ui.platform.LocalContext.current
     val specs = uiState.deviceSpecs
     if (specs != null && specs.tier == CompatibilityTier.UNSUPPORTED && !uiState.settings.compatibilityGateDone) {
         AlertDialog(
@@ -298,5 +390,217 @@ fun MainScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * FlClash-inspired floating pill bottom NavigationDock with a spring-gliding active
+ * indicator pill, crisp outlined ↔ filled icons, and haptic feedback.
+ */
+@Composable
+private fun FloatingNavigationDock(
+    tabs: List<NavTabSpec>,
+    selectedIndex: Int,
+    hasUpdateBadge: Boolean,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            .shadow(elevation = 12.dp, shape = CircleShape, clip = false)
+            .height(64.dp)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(6.dp)
+        ) {
+            val itemWidth = maxWidth / tabs.size
+            val pillOffset by animateDpAsState(
+                targetValue = itemWidth * selectedIndex.coerceIn(0, tabs.lastIndex),
+                animationSpec = AppMotion.spatialSpring(),
+                label = "dockPillOffset"
+            )
+
+            // Bouncy spring sliding indicator pill
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+            )
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { index, spec ->
+                    val selected = index == selectedIndex
+                    val interaction = remember { MutableInteractionSource() }
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = AppMotion.effectsSpring(),
+                        label = "dockItemColor"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .elasticPress(interaction, pressedScale = 0.92f)
+                            .clip(CircleShape)
+                            .selectable(
+                                selected = selected,
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(index)
+                                    }
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = if (selected) spec.selectedIcon else spec.unselectedIcon,
+                                contentDescription = spec.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (index == 3 && hasUpdateBadge) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = spec.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * FlClash-inspired left vertical Navigation Rail for landscape / foldable / tablet viewports
+ * featuring an animated primary indicator strip beside the active destination.
+ */
+@Composable
+private fun FlClashSideRail(
+    tabs: List<NavTabSpec>,
+    selectedIndex: Int,
+    expanded: Boolean,
+    hasUpdateBadge: Boolean,
+    onSelect: (Int) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier = Modifier
+            .width(if (expanded) 196.dp else 84.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+    ) {
+        tabs.forEachIndexed { index, spec ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            val bg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                animationSpec = AppMotion.effectsSpring(),
+                label = "railItemBg"
+            )
+            val fg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = AppMotion.effectsSpring(),
+                label = "railItemFg"
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .elasticPress(interaction, pressedScale = 0.96f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bg)
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = {
+                            if (!selected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(index)
+                            }
+                        }
+                    )
+                    .padding(horizontal = AppSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center
+            ) {
+                if (expanded) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(if (selected) 20.dp else 0.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Spacer(Modifier.width(AppSpacing.xs))
+                }
+                Box {
+                    Icon(
+                        imageVector = if (selected) spec.selectedIcon else spec.unselectedIcon,
+                        contentDescription = spec.label,
+                        tint = fg,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    if (index == 3 && hasUpdateBadge) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
+                if (expanded) {
+                    Spacer(Modifier.width(AppSpacing.sm))
+                    Text(
+                        text = spec.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }

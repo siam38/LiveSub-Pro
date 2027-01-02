@@ -69,6 +69,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             p[TINYASR_LOW_CPU] = next.tinyAsrLowCpu
             p[TINYASR_BEAM_WIDTH] = next.tinyAsrBeamWidth.coerceIn(1, 4)
             p[APP_THEME_MODE] = next.appThemeMode
+            p[APP_ACCENT_THEME] = next.appAccentTheme
+            p[AMOLED_DARK] = next.amoledDark
             p[UI_LANG] = next.uiLanguageCode.ifBlank { "system" }
             p[ONBOARDING_COMPLETE] = next.onboardingComplete
             p[SAVE_HISTORY] = next.saveHistory
@@ -126,6 +128,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             tinyAsrLowCpu = this[TINYASR_LOW_CPU] ?: defaults.tinyAsrLowCpu,
             tinyAsrBeamWidth = (this[TINYASR_BEAM_WIDTH] ?: defaults.tinyAsrBeamWidth).coerceIn(1, 4),
             appThemeMode = this[APP_THEME_MODE] ?: defaults.appThemeMode,
+            appAccentTheme = this[APP_ACCENT_THEME] ?: defaults.appAccentTheme,
+            amoledDark = this[AMOLED_DARK] ?: defaults.amoledDark,
             uiLanguageCode = this[UI_LANG] ?: defaults.uiLanguageCode,
             onboardingComplete = this[ONBOARDING_COMPLETE] ?: defaults.onboardingComplete,
             saveHistory = this[SAVE_HISTORY] ?: defaults.saveHistory,
@@ -177,6 +181,8 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
         val TINYASR_LOW_CPU = booleanPreferencesKey("tinyasr_low_cpu")
         val TINYASR_BEAM_WIDTH = intPreferencesKey("tinyasr_beam_width")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val APP_ACCENT_THEME = stringPreferencesKey("app_accent_theme")
+        val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val UI_LANG = stringPreferencesKey("ui_language")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val SAVE_HISTORY = booleanPreferencesKey("save_history")

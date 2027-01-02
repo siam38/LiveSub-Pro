@@ -10,29 +10,34 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,6 +52,7 @@ import com.siam38.livesubpro.ui.MainViewModel
 import com.siam38.livesubpro.ui.MainViewModelFactory
 import com.siam38.livesubpro.ui.OnboardingScreen
 import com.siam38.livesubpro.ui.l10n.UiStringsProvider
+import com.siam38.livesubpro.ui.theme.AppMotion
 import com.siam38.livesubpro.ui.theme.LiveSubProTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -114,6 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleIncomingIntent(intent)
 
@@ -137,31 +144,46 @@ class MainActivity : ComponentActivity() {
             }
 
             val themeMode = settings?.appThemeMode ?: "system"
+            val accentTheme = settings?.appAccentTheme ?: "cobalt"
+            val amoledDark = settings?.amoledDark ?: false
             val darkTheme = when (themeMode.lowercase()) {
                 "dark" -> true
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
 
-            UiStringsProvider(app.container) {
-                LiveSubProTheme(themeMode = themeMode) {
-                    val bgArgb = MaterialTheme.colorScheme.background.toArgb()
-                    SideEffect {
-                        @Suppress("DEPRECATION")
-                        window.statusBarColor = bgArgb
-                        @Suppress("DEPRECATION")
-                        window.navigationBarColor = bgArgb
-                        val controller = WindowCompat.getInsetsController(window, window.decorView)
-                        controller.isAppearanceLightStatusBars = !darkTheme
-                        controller.isAppearanceLightNavigationBars = !darkTheme
-                    }
+            LaunchedEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
 
+            UiStringsProvider(app.container) {
+                LiveSubProTheme(
+                    themeMode = themeMode,
+                    accentTheme = accentTheme,
+                    amoledDark = amoledDark
+                ) {
                     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                         val rootStage = resolveAppRootStage(settings)
-                        androidx.compose.animation.Crossfade(
+                        AnimatedContent(
                             targetState = rootStage,
-                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 260),
-                            label = "launchCrossfade"
+                            transitionSpec = {
+                                (fadeIn(AppMotion.effectsSpring()) + scaleIn(
+                                    initialScale = 0.97f,
+                                    animationSpec = AppMotion.spatialSpring()
+                                )) togetherWith fadeOut(AppMotion.effectsSpring())
+                            },
+                            label = "launchStageTransition"
                         ) { stage ->
                             when (stage) {
                                 AppRootStage.LOADING -> {
@@ -171,7 +193,7 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Column(
                                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)
+                                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
                                         ) {
                                             androidx.compose.foundation.Image(
                                                 painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_brand_mark),
@@ -195,12 +217,29 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 AppRootStage.MAIN -> {
-                                    Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-                                        if (showHistory) {
+                                    AnimatedContent(
+                                        targetState = showHistory,
+                                        transitionSpec = {
+                                            if (targetState) {
+                                                (slideInHorizontally(AppMotion.spatialSpring()) { it / 5 } +
+                                                    fadeIn(AppMotion.effectsSpring())) togetherWith
+                                                    (slideOutHorizontally(AppMotion.snappySpatial()) { -it / 8 } +
+                                                        fadeOut(AppMotion.effectsSpring()))
+                                            } else {
+                                                (slideInHorizontally(AppMotion.spatialSpring()) { -it / 8 } +
+                                                    fadeIn(AppMotion.effectsSpring())) togetherWith
+                                                    (slideOutHorizontally(AppMotion.snappySpatial()) { it / 5 } +
+                                                        fadeOut(AppMotion.effectsSpring()))
+                                            }
+                                        },
+                                        label = "mainHistoryTransition",
+                                        modifier = Modifier.fillMaxSize()
+                                    ) { showingHistory ->
+                                        if (showingHistory) {
                                             HistoryScreen(
                                                 historyStore = app.container.transcriptHistory,
                                                 onBack = { showHistory = false },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         } else {
                                             MainScreen(
@@ -213,7 +252,7 @@ class MainActivity : ComponentActivity() {
                                                 openUpdaterSignal = openUpdaterSignal.intValue,
                                                 selectedTab = selectedTab,
                                                 onSelectTab = { selectedTab = it },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         }
                                     }

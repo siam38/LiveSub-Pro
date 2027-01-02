@@ -478,6 +478,14 @@ class MainViewModel(
         viewModelScope.launch { container.settingsRepository.update { it.copy(appThemeMode = mode) } }
     }
 
+    fun updateAppAccentTheme(accent: String) {
+        viewModelScope.launch { container.settingsRepository.update { it.copy(appAccentTheme = accent) } }
+    }
+
+    fun updateAmoledDark(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.update { it.copy(amoledDark = enabled) } }
+    }
+
     fun updateSaveHistory(save: Boolean) {
         viewModelScope.launch {
             val max = mutableState.value.settings.historyMaxEntries

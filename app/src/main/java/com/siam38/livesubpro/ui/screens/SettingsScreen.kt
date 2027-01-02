@@ -3,8 +3,16 @@ package com.siam38.livesubpro.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -38,6 +48,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,7 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -63,7 +78,9 @@ import com.siam38.livesubpro.translation.MlKitLanguages
 import com.siam38.livesubpro.ui.MainUiState
 import com.siam38.livesubpro.ui.MainViewModel
 import com.siam38.livesubpro.ui.components.ConnectedToggleGroup
+import com.siam38.livesubpro.ui.components.ExpressiveCookieShape
 import com.siam38.livesubpro.ui.components.LanguagePickerDialog
+import com.siam38.livesubpro.ui.components.LocalBottomDockPadding
 import com.siam38.livesubpro.ui.components.SectionLabel
 import com.siam38.livesubpro.ui.components.SharedEnginePickerSheet
 import com.siam38.livesubpro.ui.components.StudioChoiceRow
@@ -73,11 +90,15 @@ import com.siam38.livesubpro.ui.components.StudioRow
 import com.siam38.livesubpro.ui.components.StudioSegmentedBar
 import com.siam38.livesubpro.ui.components.StudioSwitchRow
 import com.siam38.livesubpro.ui.components.StudioTopBar
+import com.siam38.livesubpro.ui.components.elasticPress
 import com.siam38.livesubpro.ui.components.formatByteSize
 import com.siam38.livesubpro.ui.l10n.BuiltInUiTranslations
 import com.siam38.livesubpro.ui.l10n.LocalUiStrings
 import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository
 import com.siam38.livesubpro.ui.l10n.UiLocalizationRepository.UiLocalizationStage
+import com.siam38.livesubpro.ui.theme.AppAccentTheme
+import com.siam38.livesubpro.ui.theme.AppMotion
+import com.siam38.livesubpro.ui.theme.AppSpacing
 import com.siam38.livesubpro.ui.theme.LocalStudioPalette
 import java.util.Locale
 
@@ -92,7 +113,9 @@ fun SettingsScreen(
     val t = LocalUiStrings.current
     val palette = LocalStudioPalette.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
+    val bottomDockPadding = LocalBottomDockPadding.current
     val settings = uiState.settings
 
     var showEnginePicker by remember { mutableStateOf(false) }
@@ -147,13 +170,18 @@ fun SettingsScreen(
             subtitle = t["Speech recognition, audio tuning, translation & appearance"]
         )
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
             // 1. Speech & Audio — Placed FIRST so users immediately see & understand ASR engine & audio controls
             Column {
                 SectionLabel(t["Speech & Audio"])
@@ -375,13 +403,15 @@ fun SettingsScreen(
             Column {
                 SectionLabel(t["Appearance"])
                 StudioGroup {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
                         Text(
                             text = t["App theme"],
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(Modifier.height(10.dp))
                         StudioSegmentedBar(
                             options = listOf(
                                 "system" to t["System"],
@@ -390,6 +420,98 @@ fun SettingsScreen(
                             ),
                             selected = settings.appThemeMode,
                             onSelect = { viewModel.updateAppThemeMode(it) }
+                        )
+                    }
+                    StudioDivider()
+                    // FlClash-inspired Accent Color Palette Swatches (incl. Warm Amber & Material You)
+                    Column(
+                        modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                    ) {
+                        Text(
+                            text = t["Accent color"],
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val availableAccents = remember {
+                            AppAccentTheme.entries.filter {
+                                it != AppAccentTheme.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            }
+                        }
+                        val activeAccent = AppAccentTheme.fromId(settings.appAccentTheme)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                        ) {
+                            availableAccents.forEach { preset ->
+                                val selected = preset == activeAccent
+                                val interaction = remember { MutableInteractionSource() }
+                                val swatchColor = if (palette.isDark) preset.swatchDark else preset.swatchLight
+                                val tileBg by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                    animationSpec = AppMotion.effectsSpring(),
+                                    label = "accentTileBg"
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = tileBg,
+                                    border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .elasticPress(interaction, 0.94f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable(
+                                            interactionSource = interaction,
+                                            indication = androidx.compose.material3.ripple(),
+                                            role = Role.RadioButton
+                                        ) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.updateAppAccentTheme(preset.id)
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(ExpressiveCookieShape(lobes = 8, morphProgress = if (selected) 1f else 0f, amplitude = 0.08f))
+                                                .background(swatchColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = if (palette.isDark) Color(0xFF0A0D13) else Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = t[preset.label],
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (settings.appThemeMode != "light") {
+                        StudioDivider()
+                        StudioSwitchRow(
+                            title = t["Pure black (AMOLED)"],
+                            subtitle = t["Deep true-black dark canvas for OLED screens"],
+                            checked = settings.amoledDark,
+                            onCheckedChange = { viewModel.updateAmoledDark(it) }
                         )
                     }
                     StudioDivider()
@@ -543,7 +665,8 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(bottomDockPadding))
+            }
         }
     }
 

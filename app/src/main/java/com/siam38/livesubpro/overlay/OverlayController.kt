@@ -377,14 +377,14 @@ class OverlayController(
         }
         quickRow.addView(fitChip)
 
-        // 1-Tap Backdrop Opacity Cycler (0% Clear -> 55% Glass -> 78% Cinema -> 95% Solid)
+        // 1-Tap Backdrop Opacity Cycler (0% Clear -> 55% Glass -> 78% Cinema -> 100% Mask)
         bgChip = makePillChip("Bg") {
             scheduleControlsAutoHide()
             val curOp = latestUi?.opacity ?: 0.72f
             val (nextOp, label) = when {
                 curOp < 0.15f -> 0.55f to "Glass 55%"
                 curOp < 0.68f -> 0.78f to "Cinema 78%"
-                curOp < 0.90f -> 0.95f to "Solid 95%"
+                curOp < 0.96f -> 1.0f to "Mask 100%"
                 else -> 0.0f to "Outline 0%"
             }
             showFitHud("Backdrop: $label")
@@ -431,7 +431,7 @@ class OverlayController(
         controlsDock = dock
         rootCol.addView(dock)
 
-        // 2. Floating Live Fit HUD Pill (only appears during drag/resize/quick-step changes)
+        // 2. Floating Live Fit HUD Pill (frosted neutral status capsule, never interactive blue)
         fitHudPill = TextView(context).apply {
             setTextColor(Color.WHITE)
             textSize = 11f
@@ -440,10 +440,10 @@ class OverlayController(
             visibility = View.GONE
             background = GradientDrawable().apply {
                 cornerRadius = dp(999).toFloat()
-                setColor(Color.argb(230, 20, 89, 217))
-                setStroke(dp(1), Color.argb(95, 191, 219, 254))
+                setColor(Color.argb(235, 20, 24, 34))
+                setStroke(dp(1), Color.argb(65, 255, 255, 255))
             }
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(12), dp(5), dp(12), dp(5))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -577,7 +577,7 @@ class OverlayController(
         val grip = FrameLayout(context).apply {
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
-                dp(22),
+                dp(38),
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 if (isLeftEdge) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.END or Gravity.CENTER_VERTICAL
             )

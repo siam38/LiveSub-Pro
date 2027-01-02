@@ -226,6 +226,7 @@ class CaptionForegroundService : Service() {
                 it.copy(
                     running = true,
                     paused = false,
+                    startedAtMs = System.currentTimeMillis(),
                     previewTranslatedText = "",
                     status = RecognitionStatus.IDLE,
                     lastError = null
@@ -406,7 +407,8 @@ class CaptionForegroundService : Service() {
                         scope = serviceScope,
                         onResult = onSpeechResult,
                         onError = errorSink,
-                        ownsProjection = false
+                        ownsProjection = false,
+                        onAudioLevel = { app.container.runtimeStore.updateAudioLevel(it) }
                     )
                     speechEngine = engine
                     observeEngineStatus(engine.status)
@@ -427,7 +429,8 @@ class CaptionForegroundService : Service() {
                         scope = serviceScope,
                         onResult = onSpeechResult,
                         onError = errorSink,
-                        ownsProjection = false
+                        ownsProjection = false,
+                        onAudioLevel = { app.container.runtimeStore.updateAudioLevel(it) }
                     )
                     speechEngine = engine
                     observeEngineStatus(engine.status)
@@ -821,6 +824,7 @@ class CaptionForegroundService : Service() {
 
         val resolvedError = errorMessage ?: failureMessage
         failureMessage = null
+        app.container.runtimeStore.updateAudioLevel(0f)
         app.container.runtimeStore.update {
             if (!preserveError || resolvedError == null) CaptionRuntimeState()
             else CaptionRuntimeState(status = RecognitionStatus.ERROR, lastError = resolvedError)
