@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <clipPath id="squircle">
+      <rect width="108" height="108" rx="24" ry="24" />
+    </clipPath>
+    <linearGradient id="bgGrad" x1="8" y1="4" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#240F17" />
+      <stop offset="0.55" stop-color="#120A0E" />
+      <stop offset="1" stop-color="#3A1121" />
+    </linearGradient>
+    <radialGradient id="spotGrad" cx="54" cy="46" r="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF6B81" stop-opacity="0.25" />
+      <stop offset="1" stop-color="#FF6B81" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="frameGrad" x1="26" y1="32" x2="82" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF6B81" />
+      <stop offset="1" stop-color="#FF94A6" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect width="108" height="108" fill="url(#bgGrad)" />
+    <circle cx="54" cy="48" r="44" fill="url(#spotGrad)" />
+
+    <!-- Cinema frame -->
+    <path
+      d="M34,32 H74 Q82,32 82,40 V68 Q82,76 74,76 H34 Q26,76 26,68 V40 Q26,32 34,32 Z"
+      fill="#FFFFFF"
+      fill-opacity="0.09"
+      stroke="url(#frameGrad)"
+      stroke-width="2.4" />
+
+    <!-- Live dot -->
+    <circle cx="73.5" cy="40.5" r="2.6" fill="#4ADE80" />
+
+    <!-- Equalizer bars -->
+    <rect x="41.3" y="43" width="4.4" height="11" rx="2.2" fill="#FF8FA3" />
+    <rect x="49.2" y="38.5" width="4.6" height="15.8" rx="2.3" fill="#FFFFFF" />
+    <rect x="57.3" y="42" width="4.4" height="12" rx="2.2" fill="#FF6B81" />
+
+    <!-- Subtitle lines -->
+    <rect x="32.7" y="59" width="42.6" height="5" rx="2.5" fill="#FFFFFF" />
+    <rect x="39" y="66.5" width="30" height="4.2" rx="2.1" fill="#FFB3C1" />
+  </g>
+</svg>
