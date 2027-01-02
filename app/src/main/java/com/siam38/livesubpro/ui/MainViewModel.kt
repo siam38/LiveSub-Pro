@@ -24,6 +24,8 @@ import com.siam38.livesubpro.overlay.OverlayThemeCatalog
 import com.siam38.livesubpro.service.CaptionForegroundService
 import com.siam38.livesubpro.settings.AudioSource
 import com.siam38.livesubpro.settings.CaptionSettings
+import com.siam38.livesubpro.settings.LegacyAppCatalog
+import com.siam38.livesubpro.settings.LegacyAppInfo
 import com.siam38.livesubpro.settings.SettingsUpgradeMigration
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.settings.TranslationBackend
@@ -53,7 +55,7 @@ class MainViewModel(
     private val mutableState = MutableStateFlow(
         MainUiState(
             installedFromPlayStore = detectPlayStoreInstall(),
-            legacyPackageInstalled = detectInstalledLegacyPackage()
+            legacyAppsInstalled = detectInstalledLegacyApps()
         )
     )
     val state: StateFlow<MainUiState> = mutableState.asStateFlow()
@@ -335,7 +337,7 @@ class MainViewModel(
             it.copy(
                 micPermissionGranted = hasMicPermission(),
                 overlayPermissionGranted = hasOverlayPermission(),
-                legacyPackageInstalled = detectInstalledLegacyPackage()
+                legacyAppsInstalled = detectInstalledLegacyApps()
             )
         }
         container.uiLocalization.refreshSystemLanguageIfNeeded()
@@ -869,8 +871,10 @@ class MainViewModel(
         mutableState.update { it.copy(legacyUninstallDismissed = true) }
     }
 
-    fun requestUninstallLegacyApp(context: Context) {
-        val legacyPkg = mutableState.value.legacyPackageInstalled ?: return
+    fun requestUninstallLegacyApp(context: Context, packageName: String? = null) {
+        val legacyPkg = packageName?.takeIf { it.isNotBlank() }
+            ?: mutableState.value.legacyPackageInstalled
+            ?: return
         val uninstallIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$legacyPkg")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -890,13 +894,11 @@ class MainViewModel(
         }
     }
 
-    private fun detectInstalledLegacyPackage(): String? {
+    private fun detectInstalledLegacyApps(): List<LegacyAppInfo> {
         val appContext: Context = getApplication()
         val pm = appContext.packageManager
-        val selfPkg = appContext.packageName
-        for (pkg in LEGACY_PACKAGES) {
-            if (pkg == selfPkg) continue
-            val installed = try {
+        return LegacyAppCatalog.filterInstalled(selfPackageName = appContext.packageName) { pkg ->
+            try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
                 } else {
@@ -909,9 +911,7 @@ class MainViewModel(
             } catch (_: Throwable) {
                 false
             }
-            if (installed) return pkg
         }
-        return null
     }
 
     private fun hasMicPermission(): Boolean {
@@ -942,9 +942,5 @@ class MainViewModel(
 
     private companion object {
         const val PLAY_STORE_INSTALLER = "com.android.vending"
-        val LEGACY_PACKAGES = listOf(
-            "com.charles.livecaptionn",
-            "com.charles.livecaptionn.dev"
-        )
     }
 }

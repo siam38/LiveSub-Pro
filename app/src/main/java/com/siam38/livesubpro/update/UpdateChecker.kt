@@ -261,7 +261,7 @@ class UpdateChecker {
 
             // Deterministic asset fallback if GitHub changes expanded_assets markup
             if (assets.apkUrl == null) {
-                val expectedName = "LiveSub-Pro-$tag-release.apk"
+                val expectedName = "LiveCap-$tag-release.apk"
                 val candidateUrl = "$baseRepoUrl/releases/download/$tag/$expectedName"
                 val headSize = probeContentLength(candidateUrl)
                 if (headSize != null) {
@@ -276,7 +276,7 @@ class UpdateChecker {
                 }
             }
 
-            val releaseName = matchedAtom?.title?.ifBlank { "LiveSub Pro $tag" } ?: "LiveSub Pro $tag"
+            val releaseName = matchedAtom?.title?.ifBlank { "LiveCap $tag" } ?: "LiveCap $tag"
             val notes = matchedAtom?.markdownNotes.orEmpty()
             val publishedAt = matchedAtom?.updatedAt.orEmpty()
             val pageUrl = matchedAtom?.pageUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
@@ -424,7 +424,7 @@ class UpdateChecker {
 
     companion object {
         private const val TAG = "UpdateChecker"
-        private const val USER_AGENT = "LiveSubPro-Android/${BuildConfig.VERSION_NAME}"
+        private const val USER_AGENT = "LiveCap-Android/${BuildConfig.VERSION_NAME}"
         const val RELEASES_PAGE_URL =
             "https://github.com/${BuildConfig.UPDATE_REPO_OWNER}/${BuildConfig.UPDATE_REPO_NAME}/releases"
 
@@ -495,7 +495,7 @@ class UpdateChecker {
                 val tag = tagFromLink ?: tagFromId?.takeIf { it.isNotBlank() } ?: continue
 
                 val rawTitle = ATOM_TITLE_REGEX.find(entryBlock)?.groupValues?.get(1).orEmpty()
-                val title = decodeXmlEntities(rawTitle).trim().ifBlank { "LiveSub Pro $tag" }
+                val title = decodeXmlEntities(rawTitle).trim().ifBlank { "LiveCap $tag" }
                 val updated = ATOM_UPDATED_REGEX.find(entryBlock)?.groupValues?.get(1)?.trim().orEmpty()
                 val rawContent = ATOM_CONTENT_REGEX.find(entryBlock)?.groupValues?.get(1).orEmpty()
                 val notes = htmlChangelogToMarkdown(decodeXmlEntities(rawContent))
@@ -649,7 +649,7 @@ class UpdateChecker {
         private fun parseReleaseJson(obj: JSONObject): UpdateInfo? {
             val tag = obj.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
             val buildNumber = parseBuildNumber(tag) ?: return null
-            val name = obj.optString("name").ifBlank { "LiveSub Pro $tag" }
+            val name = obj.optString("name").ifBlank { "LiveCap $tag" }
             val notes = obj.optString("body").trim()
                 .takeUnless { it.equals("null", ignoreCase = true) } ?: ""
             val publishedAt = obj.optString("published_at").trim()

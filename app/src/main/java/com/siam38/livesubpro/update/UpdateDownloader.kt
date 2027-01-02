@@ -107,7 +107,7 @@ class UpdateDownloader(
         if (activeJob?.isActive == true) return
 
         cancelled.set(false)
-        val safeName = sanitizeFilename(info.apkFileName ?: "LiveSub-Pro-${info.tagName}.apk")
+        val safeName = sanitizeFilename(info.apkFileName ?: "LiveCap-${info.tagName}.apk")
         val targetFile = File(updatesDir, safeName)
         val partFile = File(updatesDir, "$safeName.part")
 
@@ -130,7 +130,7 @@ class UpdateDownloader(
 
                 val req = Request.Builder()
                     .url(downloadUrl)
-                    .header("User-Agent", "LiveSubPro-Android/${BuildConfig.VERSION_NAME}")
+                    .header("User-Agent", "LiveCap-Android/${BuildConfig.VERSION_NAME}")
                     .build()
 
                 val call = client.newCall(req)
@@ -290,7 +290,7 @@ class UpdateDownloader(
     private fun fetchExpectedSha256(url: String): String? = runCatching {
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", "LiveSubPro-Android/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "LiveCap-Android/${BuildConfig.VERSION_NAME}")
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null

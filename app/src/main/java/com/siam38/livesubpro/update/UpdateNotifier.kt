@@ -51,7 +51,7 @@ class UpdateNotifier(
         val readyLine = s.format("%s is ready to install", info.releaseName)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(s["LiveSub Pro update available"])
+            .setContentTitle(s["LiveCap update available"])
             .setContentText(readyLine)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
@@ -88,7 +88,7 @@ class UpdateNotifier(
             s["App updates"],
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = s["Notifies you when a new version of LiveSub Pro is available on GitHub"]
+            description = s["Notifies you when a new version of LiveCap is available on GitHub"]
         }
         nm.createNotificationChannel(channel)
     }

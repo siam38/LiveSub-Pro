@@ -988,7 +988,7 @@ fun RestrictedSettingsGuideCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             RestrictedStepRow("01", t["Tap Display over other apps first so Android registers the request (dismiss the \"Restricted setting\" popup)."])
-            RestrictedStepRow("02", t["Tap Open App Info below to open LiveSub Pro's Android App Info screen."])
+            RestrictedStepRow("02", t["Tap Open App Info below to open LiveCap's Android App Info screen."])
             RestrictedStepRow("03", t["Tap the ⋮ menu in the top-right corner of App Info (or scroll down on Android 15+) → Allow restricted settings and confirm your PIN/biometrics."])
             RestrictedStepRow("04", t["Return here and tap Display over other apps again — the toggle is now unlocked."])
 

@@ -4,7 +4,7 @@ import android.net.Uri
 import com.siam38.livesubpro.BuildConfig
 
 /**
- * Builds direct GitHub Issue URLs for LiveSub Pro (`siam38/LiveSub-Pro`) so bug
+ * Builds direct GitHub Issue URLs for LiveCap (`siam38/LiveCap`) so bug
  * reports go directly to this project's issue tracker without routing user data
  * through any third-party relay server.
  */

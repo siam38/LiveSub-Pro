@@ -247,7 +247,7 @@ class TinyAsrModelStore(context: Context) {
 
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", "LiveSubPro-Android/2.2")
+            .header("User-Agent", "LiveCap-Android/2.2")
             .build()
         val call = client.newCall(req)
         activeCalls[trackingId] = call

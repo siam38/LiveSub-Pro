@@ -64,12 +64,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.siam38.livesubpro"
+        applicationId = "com.siam38.livecap"
         minSdk = 28
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
-        manifestPlaceholders["appLabel"] = "LiveSub Pro"
+        manifestPlaceholders["appLabel"] = "LiveCap"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -87,7 +87,7 @@ android {
         buildConfigField("String", "DEFAULT_STT_URL", "\"$defaultStt\"")
         // GitHub repo that the in-app update checker queries for new releases.
         buildConfigField("String", "UPDATE_REPO_OWNER", "\"siam38\"")
-        buildConfigField("String", "UPDATE_REPO_NAME", "\"LiveSub-Pro\"")
+        buildConfigField("String", "UPDATE_REPO_NAME", "\"LiveCap\"")
     }
 
     flavorDimensions += "distribution"
@@ -99,6 +99,7 @@ android {
         }
         create("playstore") {
             dimension = "distribution"
+            isDefault = false
             buildConfigField("boolean", "GITHUB_SELF_UPDATE_ENABLED", "false")
         }
     }
@@ -122,7 +123,7 @@ android {
         debug {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appLabel"] = "LiveSub Pro Dev"
+            manifestPlaceholders["appLabel"] = "LiveCap Dev"
         }
         release {
             isMinifyEnabled = true

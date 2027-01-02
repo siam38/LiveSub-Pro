@@ -209,7 +209,7 @@ class SherpaModelStore(context: Context) {
             val existingPartBytes = if (part.exists()) part.length() else 0L
             val reqBuilder = Request.Builder()
                 .url(model.fileUrl(spec.name))
-                .header("User-Agent", "LiveSubPro-Android/1.0")
+                .header("User-Agent", "LiveCap-Android/2.2")
             if (existingPartBytes in 1 until spec.sizeBytes) {
                 reqBuilder.header("Range", "bytes=$existingPartBytes-")
             }

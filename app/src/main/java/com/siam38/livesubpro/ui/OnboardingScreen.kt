@@ -276,14 +276,14 @@ internal fun OnboardingScreenContent(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.ic_brand_mark),
-                                    contentDescription = t["LiveSub Pro"],
+                                    contentDescription = t["LiveCap"],
                                     modifier = Modifier.size(48.dp)
                                 )
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                                 Text(
-                                    text = t["LiveSub Pro"],
+                                    text = t["LiveCap"],
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.semantics { heading() }

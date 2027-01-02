@@ -563,7 +563,7 @@ fun SettingsScreen(
                         )
                         StudioDivider(indentStart = true)
                         StudioRow(
-                            title = t["About LiveSub Pro"],
+                            title = t["About LiveCap"],
                             subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}",
                             icon = Icons.Default.Info
                         )
@@ -778,7 +778,7 @@ fun SettingsScreen(
                     FilledTonalButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("LiveSub Pro Diagnostics", diagText))
+                            cm?.setPrimaryClip(ClipData.newPlainText("LiveCap Diagnostics", diagText))
                             Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(14.dp),

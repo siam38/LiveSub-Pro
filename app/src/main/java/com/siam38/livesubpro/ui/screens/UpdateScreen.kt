@@ -260,7 +260,7 @@ fun UpdateScreen(
                                     Text(t["Up to date"], style = MaterialTheme.typography.titleLarge)
                                     Text(
                                         text = t.format(
-                                            "LiveSub Pro v%s is the latest version on this channel.",
+                                            "LiveCap v%s is the latest version on this channel.",
                                             BuildConfig.VERSION_NAME
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
@@ -472,7 +472,7 @@ private fun UpdateReleaseCard(
                         }
                         if (installPermissionHint) {
                             Text(
-                                text = t["Allow \"Install unknown apps\" for LiveSub Pro in Android Settings, then return here and tap Install Update."],
+                                text = t["Allow \"Install unknown apps\" for LiveCap in Android Settings, then return here and tap Install Update."],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.cautionAmber
                             )

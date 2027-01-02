@@ -4,6 +4,7 @@ import com.siam38.livesubpro.compatibility.DeviceSpecs
 import com.siam38.livesubpro.service.CaptionRuntimeState
 import com.siam38.livesubpro.settings.CaptionSettings
 import com.siam38.livesubpro.settings.Language
+import com.siam38.livesubpro.settings.LegacyAppInfo
 import com.siam38.livesubpro.settings.SttBackend
 import com.siam38.livesubpro.settings.TranslationBackend
 import com.siam38.livesubpro.speech.SherpaModel
@@ -52,9 +53,12 @@ data class MainUiState(
     val deviceSpecs: DeviceSpecs? = null,
     val showUnsupportedModal: Boolean = false,
     val showTutorial: Boolean = false,
-    val legacyPackageInstalled: String? = null,
+    val legacyAppsInstalled: List<LegacyAppInfo> = emptyList(),
     val legacyUninstallDismissed: Boolean = false
 ) {
+    /** First detected legacy package ID, retained for convenience. */
+    val legacyPackageInstalled: String?
+        get() = legacyAppsInstalled.firstOrNull()?.packageName
     /** Languages the user is allowed to pick as the speech source, given the current STT backend. */
     val availableSourceLanguages: List<Language>
         get() = when (settings.sttBackend) {

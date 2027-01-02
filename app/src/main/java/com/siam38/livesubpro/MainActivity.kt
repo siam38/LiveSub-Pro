@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,6 +55,7 @@ import com.siam38.livesubpro.ui.MainScreen
 import com.siam38.livesubpro.ui.MainViewModel
 import com.siam38.livesubpro.ui.MainViewModelFactory
 import com.siam38.livesubpro.ui.OnboardingScreen
+import com.siam38.livesubpro.ui.components.LegacyMigrationDialogHost
 import com.siam38.livesubpro.ui.l10n.UiStringsProvider
 import com.siam38.livesubpro.ui.theme.AppMotion
 import com.siam38.livesubpro.ui.theme.LiveSubProTheme
@@ -127,10 +132,23 @@ class MainActivity : ComponentActivity() {
         val app = application as LiveSubApp
         setContent {
             val vm: MainViewModel = viewModel(factory = MainViewModelFactory(app.container, application))
+            val vmState by vm.state.collectAsStateWithLifecycle()
             val settings by app.container.settingsRepository.settingsFlow
                 .collectAsStateWithLifecycle(initialValue = null)
+            val lifecycleOwner = LocalLifecycleOwner.current
             var showHistory by rememberSaveable { mutableStateOf(false) }
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+            // Re-scan installed legacy packages and permissions whenever returning from Android's uninstall dialog.
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        vm.refreshPermissionState()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             BackHandler(enabled = showHistory) {
                 showHistory = false
@@ -197,11 +215,11 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             androidx.compose.foundation.Image(
                                                 painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_brand_mark),
-                                                contentDescription = "LiveSub Pro",
+                                                contentDescription = "LiveCap",
                                                 modifier = Modifier.size(84.dp)
                                             )
                                             androidx.compose.material3.Text(
-                                                text = "LiveSub Pro",
+                                                text = "LiveCap",
                                                 style = MaterialTheme.typography.headlineMedium,
                                                 color = MaterialTheme.colorScheme.onBackground
                                             )
@@ -215,6 +233,16 @@ class MainActivity : ComponentActivity() {
                                         onOpenOverlaySettings = { vm.openOverlayPermissionSettings(this@MainActivity) },
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    // Show professional rebrand apology & uninstall flow BEFORE onboarding
+                                    // whenever any predecessor app (LiveSub Pro / LiveCaptionN) is detected.
+                                    if (vmState.legacyAppsInstalled.isNotEmpty() && !vmState.legacyUninstallDismissed) {
+                                        LegacyMigrationDialogHost(
+                                            legacyApps = vmState.legacyAppsInstalled,
+                                            isPreOnboarding = true,
+                                            onUninstallPackage = { pkg -> vm.requestUninstallLegacyApp(this@MainActivity, pkg) },
+                                            onDismiss = { vm.dismissLegacyUninstallPrompt() }
+                                        )
+                                    }
                                 }
                                 AppRootStage.MAIN -> {
                                     AnimatedContent(

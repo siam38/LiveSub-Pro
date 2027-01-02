@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LiveSubPro"
+rootProject.name = "LiveCap"
 include(":app")

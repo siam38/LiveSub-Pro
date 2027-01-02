@@ -12,11 +12,13 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Lets AndroidSpeechRecognizerManager check installed recognition services
-         and lets MainViewModel detect legacy v1 installations (package visibility, Android 11+). -->
+         and lets MainViewModel detect legacy LiveSub Pro / LiveCaptionN installations (package visibility, Android 11+). -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <package android:name="com.siam38.livesubpro" />
+        <package android:name="com.siam38.livesubpro.dev" />
         <package android:name="com.charles.livecaptionn" />
         <package android:name="com.charles.livecaptionn.dev" />
     </queries>

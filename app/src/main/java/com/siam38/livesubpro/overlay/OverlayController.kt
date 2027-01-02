@@ -1075,7 +1075,7 @@ class OverlayController(
                     setPadding(dp(4), dp(4), dp(4), dp(4))
                     setOnClickListener {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("LiveSub Pro", cue))
+                        cm?.setPrimaryClip(ClipData.newPlainText("LiveCap", cue))
                         Toast.makeText(context, uiStrings()["Copied"], Toast.LENGTH_SHORT).show()
                     }
                 })

@@ -364,28 +364,12 @@ fun MainScreen(
                 }
             }
         )
-    } else if (uiState.legacyPackageInstalled != null && !uiState.legacyUninstallDismissed) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissLegacyUninstallPrompt() },
-            title = { Text(t["Previous version detected"]) },
-            text = {
-                Text(
-                    t.format(
-                        "An older release (%s) is still installed. LiveSub Pro v2.0 uses a new package ID, so uninstalling the old app avoids duplicate icons and frees up storage from old offline models.",
-                        uiState.legacyPackageInstalled
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.requestUninstallLegacyApp(context) }) {
-                    Text(t["Uninstall old app"])
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissLegacyUninstallPrompt() }) {
-                    Text(t["Later"])
-                }
-            }
+    } else if (uiState.legacyAppsInstalled.isNotEmpty() && !uiState.legacyUninstallDismissed) {
+        com.siam38.livesubpro.ui.components.LegacyMigrationDialogHost(
+            legacyApps = uiState.legacyAppsInstalled,
+            isPreOnboarding = false,
+            onUninstallPackage = { pkg -> viewModel.requestUninstallLegacyApp(context, pkg) },
+            onDismiss = { viewModel.dismissLegacyUninstallPrompt() }
         )
     }
 }

@@ -225,7 +225,7 @@ fun HistoryScreen(
                                             entry.translatedText.ifBlank { entry.originalText }
                                         }
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("LiveSub Pro", copyText))
+                                        cm?.setPrimaryClip(ClipData.newPlainText("LiveCap", copyText))
                                         Toast.makeText(context, t["Copied"], Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.size(32.dp)
@@ -342,7 +342,7 @@ private suspend fun shareExportFile(
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "LiveSub Pro Export")
+            putExtra(Intent.EXTRA_SUBJECT, "LiveCap Export")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, strings["Export transcripts"]))
