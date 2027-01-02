@@ -1,10 +1,8 @@
 # LiveCap — Live Subtitles
 
-> *Formerly **LiveSub Pro** — rebranded to **LiveCap** (`com.siam38.livecap`) with TinyASR v11 and the redesigned Coral Cinema Studio interface.*
+Real-time on-device live captions and translation for Android. Watch any video, drama, lecture, stream, or call and read crisp subtitles—either directly in the spoken language or translated into yours—in a floating cinema overlay over any app.
 
-Live subtitles and real-time translation for Android. Watch a video, drama, lecture, or stream and read live captions—either directly in the spoken language or translated into yours—in a floating overlay over any app.
-
-Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [LiveCaptionN](https://github.com/chartmann1590/LiveTranscribe-Android) by [Charles Hartmann](https://github.com/chartmann1590).
+Made by **[SiAM](https://github.com/siam38)** — local-first, open source, with zero accounts, zero subscriptions, zero analytics, and zero ads.
 
 [![Latest release](https://img.shields.io/github/v/release/siam38/LiveCap?color=e11d48)](https://github.com/siam38/LiveCap/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/siam38/LiveCap/build.yml?label=build&color=2ea44f)](https://github.com/siam38/LiveCap/actions/workflows/build.yml)
@@ -15,95 +13,133 @@ Modified and engineered by **[SiAM](https://github.com/siam38)**, based on [Live
 [![Sherpa-ONNX](https://img.shields.io/badge/Sherpa--ONNX-2.0.1-0f766e)](https://github.com/k2-fsa/sherpa-onnx)
 [![APK size](https://img.shields.io/badge/APK-~55%20MB-334155)](https://github.com/siam38/LiveCap/releases/latest)
 
-Speech is conditioned and recognized **on your device** with **[TinyASR v11](https://huggingface.co/TelegramMessenger/TinyASR)** (default, 75+ offline languages) or **[Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx)** streaming models, optionally translated on-device with Google ML Kit, and rendered in a customizable floating subtitle dock—with no account, no subscription, no analytics, and no ads.
+---
+
+## Floating Subtitle Experience
 
 <p align="center">
-  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveCap showing clean floating subtitles over fullscreen video" width="100%" />
+  <img src="docs/screenshots/video-subtitles.jpg" alt="LiveCap rendering crisp floating subtitles over fullscreen video" width="100%" />
   <br />
-  <sub>Real-time Mandarin → English system-audio subtitles over fullscreen video with controls auto-hidden.</sub>
+  <sub>Real-time Mandarin → English system-audio subtitles over fullscreen video with HUD controls auto-hidden.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overlay-controls.jpg" alt="LiveCap expanded floating overlay controls with resize handles, quick toggles, and snap guide" width="100%" />
+  <img src="docs/screenshots/overlay-controls.jpg" alt="LiveCap floating overlay controls with side resize grips and snap guides" width="100%" />
   <br />
-  <sub>Tap the subtitle bar to reveal live controls (<code>A-</code>/<code>A+</code>, <code>TR</code>, <code>CC</code>, <code>Fit</code>, <code>Bg</code>, <code>Recent</code>), edge resize handles, and snap-to-center guides.</sub>
+  <sub>Tap the subtitle bar to reveal live controls (<code>A-</code>/<code>A+</code>, <code>TR</code>, <code>CC</code>, <code>Fit</code>, <code>Bg</code>, <code>Recent</code>), side resize grips, and center snap guides.</sub>
 </p>
 
 ---
 
-## Key Highlights
+## Coral Cinema Studio Interface
 
-- **On-Device TinyASR v11 (Default) + Coexisting Sherpa-ONNX** — Ships with Telegram's 16 KB-aligned **TinyASR v11** native engine (`arm64-v8a`) supporting **75+ offline languages** with compact packs (~74 MB) and shared Silero VAD, coexisting cleanly alongside **Sherpa-ONNX 2.0.1**, **Android Built-in**, and **Remote Whisper**.
-- **Cinema Studio UI & Coral Default Theme** — Four focused workspaces (**Live · Models · Overlay · Settings**) inside a sleek floating squircle dock with a gliding Coral rim beam, a reactive 15-bar live audio equalizer stage, high-contrast controls, vertical `LanguageRouteCard`, and 6 accent themes (Coral default, Cobalt, Amber, Mint, Iris, Wallpaper Material You) plus Light/Dark/Pure Black AMOLED modes.
-- **Translate or Captions Only Mode** — Switch with one tap between live **Translate** mode and direct **Captions Only** transcription (zero translation overhead) from either the **Live** workspace or the floating overlay's `TR` toggle.
-- **Reworked Floating Subtitle Overlay** — Clean rounded broadcast dock with balanced multi-line wrapping, smooth auto-fade silence clearing (`Never / 2s / 3s default / 5s / 8s / 12s`), drag-to-reposition with center/zone snap guides, side edge resize grips for instant width adjustment, tap-to-reveal HUD (`A-`/`A+`, `TR`, `CC`, `Fit`, `Bg`, `Recent` scroll-back copy peek), and pass-through touch lock.
-- **Automatic App Language & Multi-Language UI** — Automatically follows your Android device language out of the box with **12 instant built-in offline UI packs** (English, Bengali, Chinese, Japanese, Korean, Spanish, French, Hindi, Arabic with RTL layout, Vietnamese, Indonesian, and Russian), plus on-device ML Kit UI localization with local caching for ~47 additional languages.
-- **Resilient In-App Software Updater** — Dedicated **Settings → Software Update** screen with Stable / Pre-release channels, Markdown changelogs, live download progress, SHA-256 verification, direct Android installer handoff, and automatic GitHub Web/Atom fallback.
-- **Signal-Conditioned Audio Capture & Flexible Engines** — Supports **System Audio** (`AudioPlaybackCapture` via `MediaProjection` on Android 10+) and **Microphone** capture with DC-offset filtering, adaptive gain (AGC), soft limiting, and 5-step endpoint sensitivity (`0.35s`–`1.25s`), plus **Google ML Kit** (~59 offline languages) and **LibreTranslate**.
+<p align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/models.jpg" alt="LiveCap Models hub with TinyASR status and Speech & Audio controls" width="230" /><br />
+        <strong>Models Hub</strong><br />
+        <sub>TinyASR packs, Low-CPU saver, beam accuracy &amp; audio DSP</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/engine-sheet.jpg" alt="LiveCap Speech Engine selector highlighting TinyASR v11" width="230" /><br />
+        <strong>Speech Engine Picker</strong><br />
+        <sub>TinyASR v11 (75+ langs) alongside Sherpa-ONNX, Built-in &amp; Whisper</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/settings.jpg" alt="LiveCap Settings with Coral default palette, AMOLED mode and History" width="230" /><br />
+        <strong>Settings &amp; Themes</strong><br />
+        <sub>Coral default + 5 accents, AMOLED dark, 12 UI languages &amp; exports</sub>
+      </td>
+    </tr>
+  </table>
+</p>
+
+---
+
+## What's Inside LiveCap v2.2
+
+### On-Device Speech & Translation Engines
+- **TinyASR v11 *(Default · Recommended)*:** Ships with a 16 KB page-aligned native `arm64-v8a` runtime supporting **75+ offline languages** with compact packs (~34–74 MB), shared 1.9 MB Silero VAD, built-in punctuation & custom glossary boost, **Battery & Heat Saver (Low-CPU)** mode, and 3-tier **Caption Accuracy** (`Fast Beam 1` / `Balanced Beam 2` / `Best Beam 4`).
+- **Seamless Engine Coexistence:** Switch anytime between **TinyASR v11**, **Sherpa-ONNX 2.0.1** (11 streaming languages), **Android Built-in**, and **Remote Whisper** without losing downloaded packs.
+- **Offline & Self-Hosted Translation:** On-device **Google ML Kit** neural translation (~59 languages) plus self-hosted **LibreTranslate** support, or bypass translation completely with 1-tap **Captions Only** mode for minimum latency.
+
+### Coral Cinema Studio UI & Navigation
+- **Reorganized 4-Tab Workspace (`Live · Models · Overlay · Settings`):** Low-profile floating squircle dock with a gliding Coral top rim beam on phones and an adaptive side rail on tablets and foldables.
+- **Cinema Broadcast Stage (`Live`):** Ambient Coral stage spotlight, live 15-bar reactive audio equalizer, morphing Start/Stop pill, untruncated vertical `LanguageRouteCard` with animated swap, tabular latency/CPU/RAM telemetry, and crisp single-line `Pause` / `Lock` controls.
+- **6 Curated Palettes + AMOLED:** **Coral** default alongside **Cobalt**, **Amber**, **Mint**, **Iris**, and **Wallpaper (Material You)**, with Light, Dark, System, and **Pure Black (AMOLED)** canvas options plus matching Coral adaptive icon and splash screen.
+- **12 Instant Built-In UI Languages:** Automatically matches your Android system language across English, বাংলা, 中文, 日本語, 한국어, Español, Français, हिन्दी, العربية (with full RTL layout), Tiếng Việt, Bahasa Indonesia, and Русский — plus cached on-device UI localization for ~47 additional languages.
+
+### Broadcast Floating Overlay & Productivity
+- **Live Overlay Studio (`Overlay`):** 16:9 cinema preview (Night / Daylight / Split backdrops), font & theme presets (**Cinema Dark**, **Broadcast Yellow**, borderless **Outline Only**), auto-fade silence timeout (`Never / 2s / 3s / 5s / 8s / 12s`), drag repositioning with magnetic snap guides, side-edge resize grips, recent cue copy peek, and pass-through touch lock.
+- **Saved Presets, Custom Glossary & Exports (`Settings`):** 1-tap language/style presets, custom terminology & proper-noun replacement glossary, local **Transcript History** with search and `FileProvider`-backed `.srt`, `.txt`, and `.json` exports, plus an Android **Quick Settings Tile**.
+- **Built-In Updater, Guided Setup & Issue Reporter:** Dedicated **Software Update** screen with formatted release changelogs, SHA-256 verification, and Stable/Pre-release channels; guided Onboarding with collapsible Android 13+ Restricted Settings helper; and a structured GitHub Issue Reporter sheet with optional privacy-safe diagnostics.
 
 ---
 
 ## On-Device Speech Engines
 
-Models are downloaded on demand in-app from HuggingFace into `noBackupFilesDir`:
+All speech packs are downloaded on demand over HTTPS directly from pinned HuggingFace repositories into app-private `noBackupFilesDir`:
 
-- **TinyASR v11 *(Default · Recommended)*:** 75+ offline languages (Mandarin, Cantonese, English, Japanese, Korean, Bengali, Hindi, Spanish, French, Arabic, Russian, Vietnamese, Indonesian, Thai, and more) with compact `.tzf` packs + shared 1.9 MB Silero VAD.
-- **Sherpa-ONNX 2.0.1 *(Alternative)*:** 11 languages across streaming Zipformer, Paraformer, and T-One CTC packs (`en-2023`, `zh-2025`, `bilingual-zh-en`, `ko-2024`, `fr-2023`, `ru-tone`, `yue-paraformer`, `multi-2025`).
+| Engine | Languages | Typical Pack Size | Highlights |
+| :--- | :--- | :--- | :--- |
+| **TinyASR v11 *(Default)*** | **75+ languages** (`en`, `zh`, `yue`, `ja`, `ko`, `bn`, `hi`, `es`, `fr`, `ar`, `ru`, `vi`, `id`, `th`, and 60+ more) | ~34–74 MB + 1.9 MB Silero VAD | Compact, low memory, embedded punctuation, Low-CPU mode, tunable beam width |
+| **Sherpa-ONNX 2.0.1** | **11 languages** (`en`, `zh`, `yue`, `ja`, `ko`, `fr`, `ru`, `ar`, `id`, `th`, `vi`) | ~73–339 MB | Streaming Zipformer, Paraformer & T-One CTC, bilingual ZH+EN pack |
+| **Android Built-in** | Device-supported languages | 0 MB | Microphone-only fallback with zero download |
+| **Remote Whisper** | Server-dependent | 0 MB | Connects to a user-hosted Whisper ASR endpoint |
 
 ---
 
-## Architecture & Pipeline
+## Architecture & Audio Pipeline
 
 ```
-AudioRecord (Mic / AudioPlaybackCapture 16 kHz Mono PCM16)
+AudioRecord (System Audio via MediaProjection / Microphone · 16 kHz Mono PCM16)
   │
   ▼
-AudioPreprocessor (High-pass DC-blocker + Sample-Rate-Invariant AGC + Soft Limiter)
+AudioPreprocessor (High-pass DC-offset filter + Sample-Rate-Invariant AGC + Soft Limiter)
   │
   ▼
-TinyASR v11 (Default, Silero VAD + 75+ langs) / Sherpa-ONNX 2.0.1 OnlineRecognizer
+TinyASR v11 (Default · Silero VAD + 75+ langs)  /  Sherpa-ONNX 2.0.1 OnlineRecognizer
   │
   ▼
-PartialHypothesisStabilizer (1..3 word & CJK phrase loop filter + 1-frame jitter hold)
+PartialHypothesisStabilizer (Word & CJK phrase loop filter + jitter hold)
   │
   ▼
-CaptionForegroundService (Ordered final channel + Conflated clause preview + Glossary)
+CaptionForegroundService (Ordered final channel + Conflated clause preview + Custom Glossary)
   │
-  ├──► MlKitTranslationRepository / LibreTranslateRepository (Bypassed in Captions Only mode)
-  ├──► OverlayController (Resizable broadcast dock with snap guides, HUD controls, auto-fade & lock)
-  └──► TranscriptHistoryStore (Debounced atomic JSON store + FileProvider SRT/TXT/JSON)
+  ├──► MlKitTranslationRepository / LibreTranslateRepository (Bypassed in Captions Only)
+  ├──► OverlayController (Resizable cinema dock, HUD controls, snap guides, auto-fade & lock)
+  └──► TranscriptHistoryStore (Atomic local JSON store + FileProvider SRT/TXT/JSON export)
 ```
 
 ---
 
 ## Requirements
 
-- **Android 9.0 (API 28)+** for Microphone captioning; **Android 10 (API 29)+** for System Audio capture.
-- **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM, 4+ CPU cores for on-device TinyASR / Sherpa-ONNX + ML Kit. Devices below 2.5 GB RAM automatically fall back to Remote Whisper & LibreTranslate mode.
+- **Android 9.0 (API 28)+** for Microphone captioning; **Android 10 (API 29)+** for System Audio capture (`AudioPlaybackCapture`).
+- **Recommended Hardware:** 64-bit ARM (`arm64-v8a`), 4 GB+ RAM, 4+ CPU cores for smooth on-device TinyASR / Sherpa-ONNX + ML Kit operation. Lower-memory devices can switch to Remote Whisper + LibreTranslate anytime.
 
 ---
 
 ## Install & Setup
 
 - **Package ID:** `com.siam38.livecap` (dev debug builds install side-by-side as `com.siam38.livecap.dev`).
-- Download the latest signed APK from [Releases](https://github.com/siam38/LiveCap/releases/latest) or update directly in-app via **Settings → Software Update**.
-- **Android 13+ Restricted Settings:** If *Display over other apps* is greyed out after sideloading, LiveCap includes a built-in step-by-step guide with a 1-tap **Open App Info** shortcut to unlock *Allow restricted settings*.
-- **Upgrading from LiveSub Pro (`com.siam38.livesubpro`) or LiveCaptionN (`com.charles.livecaptionn`):** LiveCap automatically detects any remaining older version(s) before onboarding and guides you through removing them cleanly to avoid duplicate icons and reclaim old speech model storage.
+- Download the latest signed APK from [GitHub Releases](https://github.com/siam38/LiveCap/releases/latest) or update directly in-app via **Settings → Software Update**.
+- **Android 13+ Restricted Settings:** If *Display over other apps* is greyed out after sideloading, LiveCap includes a built-in step-by-step unlock guide with a 1-tap **Open App Info** shortcut.
+- **Upgrading from LiveSub Pro (`com.siam38.livesubpro`):** LiveCap detects any older installed version before onboarding and walks you through removing it cleanly to prevent duplicate icons and reclaim old offline model storage.
 
 ---
 
-## Contributors
+## Feedback & Contributing
 
-- **[SiAM](https://github.com/siam38)** — Engineered LiveCap (formerly LiveSub Pro): TinyASR v11 integration, Cinema Studio UI, on-device Sherpa engine, floating broadcast overlay, and full feature set.
-- **[Charles Hartmann](https://github.com/chartmann1590)** — Author of the original LiveCaptionN app this project is based on.
-
-Bug reports and ideas are welcome through [Issues](https://github.com/siam38/LiveCap/issues), and pull requests are welcome too.
+Bug reports, model feedback, and feature ideas are welcome via [GitHub Issues](https://github.com/siam38/LiveCap/issues) (or directly in-app via **Settings → Report an Issue**). Pull requests are welcome too.
 
 ---
 
-## Credits & License
+## Credits
 
-- Modified and engineered by **[SiAM](https://github.com/siam38)**.
-- Based on [LiveCaptionN / LiveTranscribe-Android](https://github.com/chartmann1590/LiveTranscribe-Android) by **[Charles Hartmann (chartmann1590)](https://github.com/chartmann1590)**.
-- Speech recognition runtimes and models by [TelegramMessenger / TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) and [k2-fsa / sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
-- Licensed under the [MIT License](LICENSE).
+- Originally based on [LiveCaptionN / LiveTranscribe-Android](https://github.com/chartmann1590/LiveTranscribe-Android) by Charles Hartmann.
+
+## License
+
+Made by **[SiAM](https://github.com/siam38)** and released under the [MIT License](LICENSE).
